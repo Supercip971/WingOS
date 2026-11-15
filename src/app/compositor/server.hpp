@@ -25,8 +25,7 @@ class CompositorServer;
 struct Window : public prot::ManagedServerConnectionHandler
 {
 
-    size_t width;
-    size_t height;
+    wgfx::GRect rect = {};
     bool is_framebuffer_taken;
     CompositorServer *parent;
 
@@ -60,8 +59,8 @@ struct Window : public prot::ManagedServerConnectionHandler
         case prot::WINDOW_GET_ATTRIBUTE_SIZE:
         {
             prot::WindowGetAttributeSize resp{};
-            resp.width = width;
-            resp.height = height;
+            resp.width = rect.width();
+            resp.height = rect.height();
 
             IpcMessage reply = {};
             reply.arg(0, resp.width);
@@ -101,54 +100,80 @@ class CompositorServer : public prot::ManagedServer
 public:
     size_t cdepth = 0;
     prot::InitQueryFbResponse fb;
-    void *mapped_fb;
-    long cursor_x = 0;
-    long cursor_y = 0;
+    void *mapped_back_buffer;
+    void *front_buffer;
+    wgfx::GRect mouse_rect = {};
     Window *main_window = nullptr;
+    bool dirty_buffer = false;
 
     CompositorServer() = default;
 
-    void swapped_window(Window *wnd, wgfx::GRect const &rendered) const
+    void swapped_raster(wgfx::GRect const &rendered) const
     {
-        (void)rendered;
-        (void)wnd;
 
-        memcpy((void *)mapped_fb, (void *)wnd->framebuffer_mapped.ptr(), wnd->width * wnd->height * 4);
-        // render cursor
-        auto *fb_ptr = (wgfx::Rgba8 *)mapped_fb;
-        for (size_t cx = 0; cx < ICONS8_CURSOR_32_WIDTH; cx++)
+        if (rendered.does_intersect(mouse_rect))
         {
-            for (size_t cy = 0; cy < ICONS8_CURSOR_32_HEIGHT; cy++)
-            {
-                long fb_x = cursor_x + cx;
-                long fb_y = cursor_y + cy;
-                if (fb_x < 0 || fb_x >= (long)fb.framebuffer_width || fb_y < 0 || fb_y >= (long)fb.framebuffer_height)
-                    continue;
 
-                wgfx::Rgba8 *pixel = &fb_ptr[fb_x + fb_y * fb.framebuffer_width];
-                wgfx::Rgba8 cursor_pixel = wgfx::Rgba8::from_u32rgba(icons8_cursor_32[cy * ICONS8_CURSOR_32_WIDTH + cx]);
-                cursor_pixel.r = 0xff;
-                cursor_pixel.g = 0xff;
-                cursor_pixel.b = 0xff;
-                pixel->blend(cursor_pixel);
+            size_t mx_start = fc::max(rendered.start.x, mouse_rect.start.x);
+            size_t mx_end = fc::min(rendered.end.x, mouse_rect.end.x);
+            size_t my_start = fc::max(rendered.start.y, mouse_rect.start.y);
+            size_t my_end = fc::min(rendered.end.y, mouse_rect.end.y);
+            for (long fb_x = mx_start; fb_x < (long)mx_end; fb_x++)
+            {
+                for (long fb_y = my_start; fb_y < (long)my_end; fb_y++)
+                {
+                    long cx = fb_x - mouse_rect.start.x;
+                    long cy = fb_y - mouse_rect.start.y;
+                    if (cx < 0 || cx >= ICONS8_CURSOR_32_WIDTH || cy < 0 || cy >= ICONS8_CURSOR_32_HEIGHT)
+                        continue;
+                    if (fb_x < 0 || fb_x >= (long)fb.framebuffer_width || fb_y < 0 || fb_y >= (long)fb.framebuffer_height)
+                        continue;
+
+                    wgfx::Rgba8 *pixel = &((wgfx::Rgba8 *)front_buffer)[fb_x + fb_y * fb.framebuffer_width];
+                    wgfx::Rgba8 cursor_pixel = wgfx::Rgba8::from_u32rgba(icons8_cursor_32[cy * ICONS8_CURSOR_32_WIDTH + cx]);
+                    cursor_pixel.r = 0xff;
+                    cursor_pixel.g = 0xff;
+                    cursor_pixel.b = 0xff;
+                    pixel->blend(cursor_pixel);
+                }
             }
         }
+        for (size_t i = 0; i < rendered.height() && i + rendered.start.y < fb.framebuffer_height; i++)
+        {
+            size_t origin_y = ((size_t)rendered.start.y + i) * fb.framebuffer_width * 4;
+
+            memcpy((void *)((uintptr_t)mapped_back_buffer + origin_y + ((size_t)rendered.start.x * 4)),
+                   (void *)((uintptr_t)front_buffer + origin_y + ((size_t)rendered.start.x * 4)),
+                   (size_t)(rendered.width() * 4)); // copy scaneline
+        }
+    }
+
+    void swapped_window(Window *wnd)
+    {
+        for (size_t i = 0; i < wnd->rect.height(); i++)
+        {
+            memcpy((void *)((uintptr_t)front_buffer + i * fb.framebuffer_width * 4),
+                   (void *)((uintptr_t)wnd->framebuffer_mapped.ptr() + i * (size_t)wnd->rect.width() * 4),
+                   (size_t)(wnd->rect.width() * 4)); // copy scaneline
+        }
+
+        swapped_raster(wnd->rect);
+        dirty_buffer = true;
     }
 
     void handle_input_event(prot::HIEvent &ev)
     {
         if (ev.type == prot::EventType::HI_EVENT_TYPE_MOUSE)
         {
-            cursor_x += ev.mouse.dx;
-            cursor_y -= ev.mouse.dy;
-            cursor_x = fc::clamp(cursor_x, 0l, (long)fb.framebuffer_width - 1);
-            cursor_y = fc::clamp(cursor_y, 0l, (long)fb.framebuffer_height - 1);
-            if (main_window != nullptr)
-            {
-                fmt::log$("swapping window: {} {}", cursor_x, cursor_y);
-
-                swapped_window(main_window, {});
-            }
+            wgfx::GRect mouse_rect_prev = mouse_rect;
+            mouse_rect.start.x += ev.mouse.dx;
+            mouse_rect.start.y -= ev.mouse.dy;
+            mouse_rect.start.x = fc::clamp(mouse_rect.start.x, 0l, (long)fb.framebuffer_width - 1);
+            mouse_rect.start.y = fc::clamp(mouse_rect.start.y, 0l, (long)fb.framebuffer_height - 1);
+            mouse_rect.end.x = mouse_rect.start.x + ICONS8_CURSOR_32_WIDTH;
+            mouse_rect.end.y = mouse_rect.start.y + ICONS8_CURSOR_32_HEIGHT;
+            wgfx::GRect refreshed_rect = mouse_rect.merge(mouse_rect_prev);
+            swapped_raster(refreshed_rect);
         }
         else if (ev.type == prot::EventType::HI_EVENT_TYPE_KEYBOARD)
         {
@@ -170,13 +195,15 @@ public:
             auto window_mem = Wingos::Space::self().allocate_physical_memory(fb.framebuffer_width * fb.framebuffer_height * 4);
             auto window_map = Wingos::Space::self().map_memory(window_mem, ASSET_MAPPING_FLAG_READ | ASSET_MAPPING_FLAG_WRITE);
 
-            wnd->width = fb.framebuffer_width;
-            wnd->height = fb.framebuffer_height;
+            wnd->rect.start.x = 0;
+            wnd->rect.start.y = 0;
+            wnd->rect.end.x = fb.framebuffer_width;
+            wnd->rect.end.y = fb.framebuffer_height;
             wnd->is_framebuffer_taken = take_fb;
             wnd->framebuffer_asset = window_mem;
             wnd->depth = cdepth++;
             wnd->framebuffer_mapped = window_map;
-            wnd->screen_buffer = (void *)mapped_fb;
+            wnd->screen_buffer = (void *)front_buffer;
             wnd->parent = this;
 
             return wnd;
@@ -203,5 +230,6 @@ public:
 
 inline void Window::after_swap(wgfx::GRect const &rendered)
 {
-    parent->swapped_window(this, rendered);
+    (void)rendered;
+    parent->swapped_window(this);
 }

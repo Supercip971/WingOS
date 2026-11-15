@@ -51,7 +51,7 @@ int main(int, char **)
 
     controller.flush();
 
-    auto int12 = sys$ipc_wait_for_interrupt_async(12);
+    [[maybe_unused]] auto int12 = sys$ipc_wait_for_interrupt_async(12);
     auto int1 = sys$ipc_wait_for_interrupt_async(1);
 
     fmt::log$("started ps2 service");
@@ -63,7 +63,6 @@ int main(int, char **)
             while (!ev_res.is_error())
             {
                 auto mouse_ev = ev_res.take();
-                fmt::log$("mouse event: dx={} dy={}", mouse_ev.offx, mouse_ev.offy);
                 prot::HIEvent event = {};
                 event.type = prot::HI_EVENT_TYPE_MOUSE;
                 event.mouse.dx = mouse_ev.offx;
@@ -114,10 +113,6 @@ int main(int, char **)
             if (interrupted_by.unwrap() == int1.return_asset_id)
             {
                 fmt::log$("keyboard int");
-            }
-            else if (interrupted_by.unwrap() == int12.return_asset_id)
-            {
-                fmt::log$("mouse int");
             }
         }
     }

@@ -46,7 +46,8 @@ int main(int, char **)
     }
 
     serv->fb = fb;
-    serv->mapped_fb = framebuffer_mapped;
+    serv->mapped_back_buffer = framebuffer_mapped;
+    serv->front_buffer = malloc(fb.framebuffer_width * fb.framebuffer_height * 4);
 
     conn_inputs = new prot::HIConnection(prot::HIConnection::connect().take());
     conn_inputs->start_listen().take();
@@ -74,7 +75,6 @@ int main(int, char **)
                     }
                     auto ev = ev_res.unwrap();
                     serv->handle_input_event(ev);
-                    fmt::log$("input event: type={}, dx={}, dy={}, keycode={}", (int)ev.type, ev.mouse.dx, ev.mouse.dy, ev.keyboard.keycode);
                 }
             }
             else

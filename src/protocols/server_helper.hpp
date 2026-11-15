@@ -26,7 +26,7 @@ class ManagedServerConnectionHandler
 {
 
 protected:
-    uint64_t _port;
+    uint64_t _port = (uint64_t)-1;     // Set by ManagedServer::do_receive() for access to the server port
     Wingos::RawIpcEndpoint *_endpoint; // Set by ManagedServer::do_receive() for access to the server endpoint
 
 public:

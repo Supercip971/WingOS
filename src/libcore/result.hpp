@@ -13,9 +13,6 @@
 
 void assert_dump(const char *error);
 
-template <typename ErrT>
-void assert_dump(ErrT error);
-
 namespace fc
 {
 
@@ -106,20 +103,14 @@ public:
     static constexpr Result<ValT, ErrT> success(U val bounded$)
         requires fc::IsConvertibleTo<U, ValueType>
     {
-        Result<ValT, ErrT> res{};
-        res._is_error = false;
-        res._value = (std::forward<U>(val));
-        return res;
+        return Result<ValT, ErrT>(ValueType(std::forward<U>(val)));
     }
 
     template <typename E>
     static constexpr Result<ValT, ErrT> error(E err bounded$)
         requires fc::IsConvertibleTo<E, ErrorType>
     {
-        Result<ValT, ErrT> res{};
-        res._is_error = true;
-        res._error = (std::forward<E>(err));
-        return res;
+        return Result<ValT, ErrT>(ErrorType(std::forward<E>(err)));
     }
 
     void assert() const

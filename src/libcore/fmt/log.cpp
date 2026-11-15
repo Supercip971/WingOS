@@ -39,3 +39,8 @@ void fc::debug_provide_info(const char *info, const char *data)
 {
     fmt::log$("{} {}", info, data);
 }
+
+void assert_dump(const char *error)
+{
+    fmt::log("Result assert failed: {}", error);
+}

@@ -90,7 +90,7 @@ size_t mbrtowc(wchar_t *pwc, const char *s, size_t n, mbstate_t *ps)
         return 0;
     }
 
-    wchar_t codepoint;
+    wchar_t codepoint = 0;
     size_t bytes_read = _utf8ToCodePoint(s, n, &codepoint);
 
     if (bytes_read == (size_t)-1)

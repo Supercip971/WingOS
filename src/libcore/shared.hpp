@@ -12,7 +12,12 @@ class SharedPtr
 {
 
 public:
-    struct ControlBlock
+    // gnu::may_alias is used
+    // because the compiler always assume that:
+    // SharedPtr<int>::ControlBlock and SharedPtr<float>::ControlBlock are different types and will not alias each other
+    // but with static_pointer_cast it is possible to share the same controlblock but not the type
+    // https://anqur.lu/post/20250305-c-as-an-ir/
+    struct [[gnu::may_alias]] ControlBlock
     {
         size_t ref_count = {};
 
@@ -33,11 +38,11 @@ public:
     SharedPtr<T2> static_pointer_cast()
     {
         SharedPtr<T2> ptr = {};
-        ptr.control_block = (typename SharedPtr<T2>::ControlBlock *)control_block;
-        if (ptr.control_block)
+        if (control_block)
         {
-            ptr.control_block->ref_count++;
+            control_block->ref_count++;
         }
+        ptr.control_block = (typename SharedPtr<T2>::ControlBlock *)control_block;
         return ptr;
     }
 

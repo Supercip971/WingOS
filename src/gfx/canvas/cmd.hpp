@@ -37,16 +37,14 @@ struct Painter
         struct
         {
             float width;
-        } stroke;
+        } stroke = {0.0f};
     };
 
-    constexpr Painter() {}
+    constexpr Painter() : color{}, type(PAINT_MODE_FILLED) {}
 
     constexpr Painter(CompositeColor comp_color)
-    {
-        color = comp_color;
-        type = PAINT_MODE_FILLED;
-    };
+        : color(comp_color), type(PAINT_MODE_FILLED) {
+          };
 
     constexpr static Painter filled(CompositeColor col) { return Painter(col); };
 
@@ -100,8 +98,8 @@ struct RectCommand
 {
     static constexpr auto KIND = RenderCommandKind::RENDER_KIND_RECT;
 
-    Painter paint;
-    GRect rect;
+    Painter paint{};
+    GRect rect{};
     float radius;
 };
 

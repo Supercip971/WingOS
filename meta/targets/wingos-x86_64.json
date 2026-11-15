@@ -32,7 +32,7 @@
         "-Warray-bounds",
         "-Wshadow",
         "-Wimplicit-fallthrough",
-        "-Og",
+        "-O3",
 
         "-fno-omit-frame-pointer"
       ]
@@ -57,7 +57,7 @@
         "-Wshadow",
         "-Wswitch-default",
         "-Wimplicit-fallthrough",
-        "-Og",
+        "-O3",
         "-fdiagnostics-color=always",
         "-Wdangling-reference",
         "-fno-omit-frame-pointer"

@@ -21,7 +21,7 @@ struct PosixFile
     PosixFile(FILE *_fd) : fd(_fd) {}
 };
 
-static fc::UMap<int, fc::SharedPtr<PosixFile>> compat_files;
+static fc::UMap<int, fc::SharedPtr<PosixFile>> compat_files = {};
 
 extern "C" char *getcwd(
     char *buf, size_t size)
@@ -176,6 +176,11 @@ ssize_t read(int fd, void *buf, size_t len)
     if (compat_files.has(fd))
     {
         auto file = compat_files[fd];
+
+        if (file->fd == nullptr)
+        {
+            return -1;
+        }
         return fread(buf, 1, len, file->fd);
     }
 

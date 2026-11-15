@@ -20,12 +20,12 @@ union Storage
 
     constexpr const T *as_ptr() const
     {
-        return (T const *)(_data);
+        return &_val;
     }
 
     constexpr T *as_ptr()
     {
-        return (T *)(_data);
+        return &_val;
     }
 
     constexpr Storage(Storage const &other bounded$)
@@ -33,7 +33,7 @@ union Storage
     {
     }
 
-    constexpr Storage() {}
+    constexpr Storage() : _data{} {}
 
     constexpr Storage(const T &value)
         : _val(value)
@@ -142,7 +142,7 @@ public:
     {
         if (other._contain_value)
         {
-            _value = (Storage<Type>(std::move(other._value.value())));
+            new (&_value) Storage<Type>(std::move(other._value.value()));
             other._contain_value = false;
         }
     }

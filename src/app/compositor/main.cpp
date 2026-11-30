@@ -3,7 +3,10 @@
 #include "protocols/hi/human_interface.hpp"
 #include "protocols/server_helper.hpp"
 
+#include "app/compositor/cursor.hpp"
 #include "app/compositor/server.hpp"
+#include "gfx/canvas/raster/rasterCanvas.hpp"
+#include "gfx/color.hpp"
 #include "iol/wingos/asset.hpp"
 #include "iol/wingos/space.hpp"
 #include "libcore/alive.hpp"
@@ -45,9 +48,17 @@ int main(int, char **)
         ((uint8_t *)framebuffer_mapped)[i] = 0xff; // white
     }
 
+    for (size_t i = 0; i < sizeof(icons8_cursor_32) / sizeof(icons8_cursor_32[0]); i++)
+    {
+        int a = ((uint32_t *)icons8_cursor_32)[i] & 0xff;
+        serv->cursor[i] = (a << 24) | 0x00ffffff; // white
+    }
+
     serv->fb = fb;
     serv->mapped_back_buffer = framebuffer_mapped;
     serv->front_buffer = malloc(fb.framebuffer_width * fb.framebuffer_height * 4);
+    serv->raster_canvas = wgfx::RasterCanvas((wgfx::Rgba8 *)serv->front_buffer,
+                                             fb.framebuffer_width, fb.framebuffer_height, 4);
 
     conn_inputs = new prot::HIConnection(prot::HIConnection::connect().take());
     conn_inputs->start_listen().take();

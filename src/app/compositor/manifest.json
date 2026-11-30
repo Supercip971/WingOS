@@ -9,7 +9,8 @@
         "exported": "disk"
     },
     "requires": [
-        "libcore"
+        "libcore",
+        "gfx-canvas-backend-raster"
 
     ],
     "enableIf": {

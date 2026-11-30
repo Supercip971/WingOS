@@ -54,13 +54,9 @@ struct SchedulerControlBlock
 
 fc::Result<void> scheduler_init(int cpu_count);
 
-fc::Result<void> scheduler_start();
-
 fc::Result<Task *> next_task_select(CoreId core);
 
-fc::Result<void> scheduler_tick();
-
-fc::Result<void> task_run(TUID task_id, CoreId core = 0);
+fc::Result<void> task_run(TUID task_id);
 
 fc::Result<Task *> schedule(Task *current, void *state, CoreId core, bool soft = false);
 fc::Result<void> dump_current_running_task(bool complete);

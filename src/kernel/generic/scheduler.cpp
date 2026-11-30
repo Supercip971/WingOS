@@ -19,7 +19,6 @@
 
 using TaskQueue = fc::Vec<kernel::Task *>;
 
-static std::atomic<bool> currently_blocking = false;
 static std::atomic<bool> blocked_task_dirty = false;
 
 static fc::Vec<size_t> _choosen = {};
@@ -35,6 +34,16 @@ static fc::Vec<kernel::Task *> scheduler_idles = {};
 static fc::Vec<kernel::Task *> next_task_to_run = {};
 static fc::Vec<kernel::Task *> cpu_running = {};
 
+static fc::Array<TaskQueue, kernel::TASK_QUEUE_COUNT> task_queues = {};
+
+static TaskQueue blocked_tasks = {};
+
+static SRWLock scheduler_lock = {};
+static size_t running_cpu_count = 0;
+
+namespace kernel
+{
+
 static bool expect_scheduling(CoreId cpu)
 {
     if (next_task_to_run[cpu] != cpu_running[cpu])
@@ -44,30 +53,15 @@ static bool expect_scheduling(CoreId cpu)
     return false;
 }
 
-static fc::Array<TaskQueue, kernel::TASK_QUEUE_COUNT> task_queues = {};
-static TaskQueue blocked_tasks = {};
-
-static SRWLock scheduler_lock = {};
-
-static size_t running_cpu_count = 0;
-
-static size_t tick = 0;
-
-namespace kernel
-{
 static inline void add_entity_to_queue(Task *task)
 {
-
     if (task == nullptr)
-    {
         return;
-    }
 
     if (task->sched().is_idle)
-    {
         return;
-    }
 
+    // if the task is blocked, add it to blocked_task queue
     if (task->sched().mutex.mutex_value())
     {
         awaiting_task_count.fetch_add(1);
@@ -87,9 +81,7 @@ static void idle()
 {
     while (true)
     {
-
         asm volatile("sti");
-
         asm volatile("hlt");
     }
 }
@@ -110,15 +102,16 @@ static fc::Result<void> scheduler_init_idle_task()
         launch.user = false;
 
         t->_initialize(launch, &VmmSpace::kernel_page_table()).assert();
+
         t->sched() = SchedulerControlBlock(0);
         t->sched().is_idle = true;
-        scheduler_idles.push(t);
 
+        scheduler_idles.push(t);
         next_task_to_run.push(t);
         cpu_running.push(t);
+
         Cpu::get(i)->set_current_task(t);
         Cpu::get(i)->sched_state = CpuSchedStates::CPU_SCHED_RUNNING;
-        //   running_cpu_count++;
     }
     return {};
 }
@@ -131,19 +124,19 @@ fc::Result<void> scheduler_init(int cpu_count)
     {
         return "cpu count mismatch";
     }
+
     next_task_to_run = {};
     srwlock_write_acquire$(scheduler_lock);
 
-    // Initialize task queues
     for (size_t i = 0; i < kernel::TASK_QUEUE_COUNT; i++)
     {
         task_queues[i] = TaskQueue();
     }
 
-    // Ensure cpu_runned has enough space
     try$(next_task_to_run.reserve(running_cpu_count));
-    try$(cpu_running.reserve(running_cpu_count));
     next_task_to_run.clear();
+
+    try$(cpu_running.reserve(running_cpu_count));
     cpu_running.clear();
 
     try$(scheduler_init_idle_task());
@@ -156,16 +149,6 @@ fc::Result<void> scheduler_init(int cpu_count)
     return {};
 }
 
-fc::Result<void> scheduler_start()
-{
-    return {};
-}
-
-fc::Result<void> scheduler_tick()
-{
-    return {};
-}
-
 fc::Result<kernel::Task *> next_task_select(CoreId core)
 {
     if ((size_t)core >= running_cpu_count)
@@ -174,21 +157,14 @@ fc::Result<kernel::Task *> next_task_select(CoreId core)
     }
 
     auto task = next_task_to_run[core];
-    if (task == nullptr)
-    {
-        if ((size_t)core < scheduler_idles.len())
-        {
-            return scheduler_idles[core];
-        }
-        return fc::Result<kernel::Task *>::error("no idle task available for core");
-    }
+    if (task != nullptr)
+        return task;
 
-    return task;
+    return scheduler_idles[core];
 }
 
-fc::Result<void> task_run(TUID task_id, CoreId core)
+fc::Result<void> task_run(TUID task_id)
 {
-    (void)core;
     auto task = Task::by_id(task_id);
     if (task.is_error())
     {
@@ -217,14 +193,15 @@ static fc::Result<size_t> query_nearest_task(size_t queue_id, CoreId core, bool 
     size_t off = 0;
     for (auto task = queue.begin(); task != queue.end(); ++task)
     {
-
         auto cpu_affinity = (*task)->sched().cpu_affinity;
+
         if (cpu_affinity == CpuCoreNone)
         {
             cpu_affinity = core;
             // first time runned with no affinity
             return off;
         }
+
         // maybe to fix
         if (cpu_affinity == core)
         {
@@ -248,7 +225,7 @@ static long summed_weights()
         for (auto task = task_queues[i].begin(); task != task_queues[i].end(); ++task)
         {
             auto w = (*task)->sched().weight();
-            if (w > 0)
+            if (w >= 0)
             {
                 sum += w;
             }
@@ -269,31 +246,15 @@ static long summed_weights()
 
 static void update_runned_task_for_cpu(CoreId cpu)
 {
-
-    // technically we should be able to do this in one iteration, and this is a bit of a waste
-    // but for now, I prefer having readable code rather than optimized one
-    // - say the guy who spend too much time optimizing a scheduler algorithm before having a userspace
-    // CPU 1:
-    // Start a task blocking
-    // CPU 0: schedule and acquire the lock
-    // CPU 0: schedule every CPU so cpu_runned is now the next task
-    // CPU 0: SENDS ipi and release the lock
-    // CPU 1: continue task blocking and schedule the task overriding old cpu 0 decision
-    //      : corrupting the task
-
-    // #error we can swap from an idle ?!
-
-    // #error should it be cpu_running ? instead? check it
     auto &sched_block = next_task_to_run[cpu]->sched();
     if (sched_block.is_idle)
-    {
         return;
-    }
-    // sched_block.running += 1;
+
     sched_block.old_cpu_affinity = cpu;
 
     add_entity_to_queue(next_task_to_run[cpu]);
 
+    // clears it now
     next_task_to_run[cpu] = scheduler_idles[cpu];
     next_task_to_run[cpu]->sched().cpu_affinity = CpuCoreNone;
     next_task_to_run[cpu]->sched().old_cpu_affinity = CpuCoreNone;
@@ -303,9 +264,7 @@ static fc::Result<size_t> resolve_blocked_tasks_scheduler()
 {
     // Fast path: if no blocked tasks, return immediately
     if (blocked_tasks.len() == 0)
-    {
         return 0ul;
-    }
 
     size_t i = 0;
 
@@ -313,21 +272,21 @@ static fc::Result<size_t> resolve_blocked_tasks_scheduler()
 
     while (i < blocked_tasks.len())
     {
-
         auto &task = blocked_tasks[i];
 
-        if (!task->sched().mutex.mutex_value())
+        if (task->sched().mutex.mutex_value())
         {
-            task->sched().mutex = {};
-
-            add_entity_to_queue(task);
-            unblocked_count++;
-
-            blocked_tasks.pop(i);
-            awaiting_task_count.fetch_sub(1);
+            i++;
             continue;
         }
-        i++;
+        task->sched().mutex = {};
+
+        add_entity_to_queue(task);
+        unblocked_count++;
+
+        blocked_tasks.pop(i);
+        awaiting_task_count.fetch_sub(1);
+        continue;
     }
 
     return unblocked_count;
@@ -335,13 +294,8 @@ static fc::Result<size_t> resolve_blocked_tasks_scheduler()
 
 static void update_runned_tasks()
 {
-    // actually quick because of linked list
-    // we shift everything from a queue to the previous one
-    // to avoid the need of sorting
-    //
     if (blocked_task_dirty)
     {
-
         blocked_task_dirty = false;
         resolve_blocked_tasks_scheduler().assert();
     }
@@ -359,14 +313,6 @@ static void update_runned_tasks()
 
     task_queues[TASK_QUEUE_COUNT - 1].clear();
 
-    // for(size_t i = 0; i < running_cpu_count; i++)
-    //{
-    //     fmt::log$("cpu: {} task[{}] weight: {}", i, cpu_runned[i]->uid(), cpu_runned[i]->sched().weight());
-    // }
-    //  technically we should be able to do this in one iteration, and this is a bit of a waste
-    //  but for now, I prefer having readable code rather than optimized one
-    //  - say the guy who spend too much time optimizing a scheduler algorithm before having a userspace
-
     auto sum = summed_weights();
 
     approx_summed_weights.store(sum);
@@ -374,7 +320,6 @@ static void update_runned_tasks()
 
     if (count != 0)
     {
-
         long avg_sleep_time = fc::max(sum / count, 1l); // integer ceil (TODO: check)
         for (size_t i = 0; i < TASK_QUEUE_COUNT; i++)
         {
@@ -384,26 +329,17 @@ static void update_runned_tasks()
                 task->sched().sleeping += avg_sleep_time;
             }
         }
-
-        //        for (auto &task : blocked_tasks)
-        //      {
-        //   task->sched().sleeping += avg_sleep_time;
-        //      }
     }
 
     for (size_t i = 0; i < running_cpu_count; i++)
     {
         if (next_task_to_run[i] == nullptr || next_task_to_run[i]->sched().is_idle)
-        {
             continue;
-        }
 
         auto &sched_block = next_task_to_run[i]->sched();
         sched_block.running += 1;
         sched_block.old_cpu_affinity = i;
-        //    add_entity_to_queue(cpu_runned[i]);
 
-        // FIX: Clear the CPU slot after moving task to queue
         add_entity_to_queue(next_task_to_run[i]);
 
         next_task_to_run[i] = scheduler_idles[i];
@@ -415,7 +351,6 @@ static fc::Result<void> fix_sched_affinity()
     size_t attempt = 0;
     static fc::Vec<CoreId> to_fix = {};
 
-    // technically, should be allocated once
     for (size_t i = 0; i < running_cpu_count; i++)
     {
         to_fix.push(i);
@@ -463,11 +398,9 @@ static fc::Result<void> fix_sched_affinity()
 
     to_fix.clear();
 
-    // fmt::log$("fix affinity attempts: {}", attempt);
     if (attempt >= max_attempt)
     {
         fmt::err$("unable to fix affinity, attempt limit reached");
-
         return "unable to fix affinity, attempt limit reached";
     }
 
@@ -476,7 +409,7 @@ static fc::Result<void> fix_sched_affinity()
 
 static void run_task_queued(CoreId cpu, size_t queue_id, size_t queue_offset)
 {
-    auto task = (task_queues[queue_id].pop(queue_offset));
+    auto task = task_queues[queue_id].pop(queue_offset);
     awaiting_task_count.fetch_sub(1);
 
     if (task == nullptr)
@@ -485,6 +418,7 @@ static void run_task_queued(CoreId cpu, size_t queue_id, size_t queue_offset)
         next_task_to_run[cpu] = scheduler_idles[cpu];
         return;
     }
+
     task->sched().tick();
     task->sched().cpu_affinity = cpu;
     task->sched().is_idle = false;
@@ -517,7 +451,6 @@ static fc::Result<void> schedule_one(CoreId cpu)
 
         if (task.is_error())
         {
-
             if (!found_task && task_queues[i].len() > 0)
             {
                 run_task_queued(cpu, i, 0);
@@ -528,9 +461,9 @@ static fc::Result<void> schedule_one(CoreId cpu)
             {
                 break;
             }
-
             continue;
         }
+
         auto val = task.unwrap();
 
         run_task_queued(cpu, i, val);
@@ -555,7 +488,6 @@ static fc::Result<void> schedule_all()
     auto c = awaiting_task_count.load();
     if (c == 0)
     {
-        // fmt::log$("no task to schedule");
         return {};
     }
 
@@ -723,14 +655,9 @@ static fc::Result<void> reschedule_only_one(CoreId core)
 
 static fc::Result<void> reschedule_all()
 {
-    {
-        tick++;
-        update_runned_tasks();
-
-        try$(schedule_all());
-
-        try$(fix_sched_affinity());
-    }
+    update_runned_tasks();
+    try$(schedule_all());
+    try$(fix_sched_affinity());
 
     scheduler_lock.release_mutability();
     schedule_other_cpus();
@@ -810,12 +737,8 @@ fc::Result<Task *> schedule(Task *current, void *state, CoreId core, bool soft)
     }
     else if (core == 0)
     {
-
         if (!srwlock_try_write_acquire$(scheduler_lock))
         {
-            // scheduler_lock.dump();
-            // fmt::err$("scheduler_lock busy, skipping scheduling on core 0, this should not happen");
-
             return current;
         }
 
@@ -829,44 +752,13 @@ fc::Result<Task *> schedule(Task *current, void *state, CoreId core, bool soft)
 
             return {};
         }
-
-        // scheduler_lock.release_mutability();
-
-        //   arch::invalidate(cpu_runned.data());
     }
 
     if (current != nullptr)
     {
         current->cpu_context()->save_in(state);
     }
-    if (core != 0)
-    {
-        // already acquired when sending IPI
-        // WHY ? because we could have:
-        // CPU 0 release mutability, and leave lock
-        // CPU 1 interrupt locked
-        // CPU 2 interrupt locked
-        // CPU 3 interrupt locked
-        // CPU 0 leave scheduler and release lock
-        // CPU 1 acquire it from a syscall trying to block
-        // CPU 1 trash everything because it didn't know there were scheduling activities.
-        // Acquired when scheduling other cpus: srwlock_read_acquire$(scheduler_lock);
-    }
     auto next_res = next_task_select(core);
-
-    // Release the scheduler lock BEFORE the await_save spin.
-    //
-    // Root cause of deadlock (Bug 1):
-    //   - Non-zero cores hold the read lock while spinning on await_save.
-    //   - Core 0's try_write_acquire (line 841) cannot succeed while readers exist.
-    //   - Core 0 never calls reschedule_all() / schedule_other_cpus(), so the IPI
-    //     that would clear await_save via save_in() is never sent again.
-    //   - The spinning readers never release → permanent starvation.
-    //
-    // Releasing the lock here is safe because:
-    //   - next was already selected under the lock.
-    //   - await_save == false guarantees the context is stable before load_to().
-    //   - cpu_running and set_current_task are per-CPU and only touched by this core.
 
     if (next_res.is_error())
     {
@@ -878,16 +770,12 @@ fc::Result<Task *> schedule(Task *current, void *state, CoreId core, bool soft)
 
     kernel::Task *next = next_res.unwrap();
 
-    // Wait for the selected task's context to be fully saved by its previous core.
-    // This spin now happens WITHOUT holding the scheduler lock, so writers
-    // (block_current_task, core-0 try_write_acquire) can always make progress.
     while (next->cpu_context()->await_save.load())
     {
         asm volatile("pause");
     }
 
     next->cpu_context()->load_to(state);
-
     cpu_running[Cpu::currentId()] = next;
     Cpu::current()->set_current_task(next);
 
@@ -923,29 +811,13 @@ fc::Result<void> block_current_task()
 {
     // fixme!(2026-09-14), maybe consider scheduler blocked in before callign block_current_task
 
-    // there are two problems:
-    // CPU 0:
-    // 1. Acquire scheduler lock
-    // 2. interrupt 100
-    // 3. problem
-    //
-    // If we do the other round
-    // CPU 1
-    // 1. lock interrupt
-    // 2. Cpu 0 acquire scheduler lock
-    // 3. Cpu 0 try to wait for CPU 1 to save but can't as they are waiting for the scheduler lock
-    //
-
     arch::amd64::interrupt_hold();
-
     auto cur = Cpu::current()->currentTask();
 
     if (cur == nullptr) [[unlikely]]
     {
         fmt::err$("block_current_task: cpu_running[{}] is null, refusing to block", Cpu::currentId());
-
         arch::amd64::interrupt_release();
-
         return {};
     }
 
@@ -958,27 +830,17 @@ fc::Result<void> block_current_task()
         }
 
         arch::amd64::interrupt_release();
-
         asm volatile("pause");
-
         arch::amd64::interrupt_hold();
     }
 
-    // why re enabling interrupt here ? Because an interrupt can occur between the lock acquire and
-    // int 101 and the interrupt won't be able to handle the lock.
-
-    //    scheduler_lock.write_acquire(, int line);
     asm volatile("int $101" ::: "memory");
     arch::amd64::interrupt_release();
-    // Interrupts remain disabled (IF=0 from the saved RFLAGS at the int $101 point).
-    // The syscall return path (iretq) restores the user RFLAGS with IF=1.
-    //
     return {};
 } // namespace kernel
 
 fc::Result<void> resolve_blocked_tasks()
 {
-    // Fast path: if no blocked tasks, skip locking entirely
     blocked_task_dirty = true;
     return {};
 }

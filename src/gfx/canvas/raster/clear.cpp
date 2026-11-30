@@ -15,7 +15,7 @@ void wgfx::RasterCanvas::clearFlat(FillCommand const &cmd) const
     }
 }
 
-void wgfx::RasterCanvas::clear(FillCommand const &cmd) const
+void wgfx::RasterCanvas::_clear(FillCommand const &cmd) const
 {
     clearFlat(cmd);
 }

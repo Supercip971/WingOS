@@ -85,6 +85,7 @@ enum class RenderCommandKind
     RENDER_KIND_SHAPE,
     RENDER_KIND_SCISSOR,
     RENDER_KIND_TEXTURE,
+    RENDER_KIND_RASTER,
 };
 
 struct FillCommand
@@ -139,6 +140,18 @@ struct TextureCommand
     GRect rect;
 };
 
+struct RasterCommand
+{
+    static constexpr auto KIND = RenderCommandKind::RENDER_KIND_RASTER;
+
+    wgfx::GRect destination;
+    wgfx::GRect source;
+
+    bool blend;
+    size_t stride;
+    Rgba8 *data;
+};
+
 struct RenderCommand
 {
 public:
@@ -154,6 +167,7 @@ public:
         RectCommand rect;
         ScissorCommand scissor;
         TextureCommand tex;
+        RasterCommand raster;
     };
 
     // Default constructor
@@ -183,6 +197,9 @@ public:
             break;
         case RenderCommandKind::RENDER_KIND_TEXTURE:
             new (&tex) TextureCommand(other.tex);
+            break;
+        case RenderCommandKind::RENDER_KIND_RASTER:
+            new (&raster) RasterCommand(other.raster);
             break;
         default:
             break;
@@ -218,6 +235,9 @@ public:
             case RenderCommandKind::RENDER_KIND_TEXTURE:
                 new (&tex) TextureCommand(other.tex);
                 break;
+            case RenderCommandKind::RENDER_KIND_RASTER:
+                new (&raster) RasterCommand(other.raster);
+                break;
             default:
                 break;
             }
@@ -238,6 +258,9 @@ public:
             break;
         case RenderCommandKind::RENDER_KIND_TEXTURE:
             tex.~TextureCommand();
+            break;
+        case RenderCommandKind::RENDER_KIND_RASTER:
+            raster.~RasterCommand();
             break;
         default:
             break;
@@ -272,6 +295,10 @@ public:
         else if constexpr (T::KIND == RenderCommandKind::RENDER_KIND_TEXTURE)
         {
             new (&cmd.tex) TextureCommand(r);
+        }
+        else if constexpr (T::KIND == RenderCommandKind::RENDER_KIND_RASTER)
+        {
+            new (&cmd.raster) RasterCommand(r);
         }
 
         return cmd;

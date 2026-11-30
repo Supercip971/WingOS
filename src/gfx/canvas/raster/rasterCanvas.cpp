@@ -13,7 +13,7 @@ void wgfx::RasterCanvas::apply(DrawContext const &ctx, RenderCommand const &cmd)
     case wgfx::RenderCommandKind::RENDER_KIND_FILL:
     {
 
-        clear(cmd.fill);
+        _clear(cmd.fill);
         break;
     }
     case wgfx::RenderCommandKind::RENDER_KIND_RECT:
@@ -35,6 +35,11 @@ void wgfx::RasterCanvas::apply(DrawContext const &ctx, RenderCommand const &cmd)
     case wgfx::RenderCommandKind::RENDER_KIND_TEXTURE:
     {
         texture(cmd.tex);
+        break;
+    }
+    case wgfx::RenderCommandKind::RENDER_KIND_RASTER:
+    {
+        _raster(cmd.raster);
         break;
     }
 

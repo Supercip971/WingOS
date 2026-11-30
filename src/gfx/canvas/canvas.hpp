@@ -106,6 +106,18 @@ public:
         commands.push(cmd);
     }
 
+    void drawRaster(Rgba8 *data, wgfx::GRect source, wgfx::GRect destination, bool blend = false, size_t stride = 0)
+    {
+        RenderCommand cmd = RenderCommand::from((RasterCommand){
+            .destination = destination,
+            .source = source,
+            .blend = blend,
+            .stride = stride,
+            .data = data,
+        });
+        commands.push(cmd);
+    }
+
     void startScissor(wgfx::GRect rect)
     {
         RenderCommand cmd = RenderCommand::from((ScissorCommand){

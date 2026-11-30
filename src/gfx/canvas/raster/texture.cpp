@@ -1,8 +1,75 @@
 
 #include "gfx/canvas/cmd.hpp"
 #include "gfx/canvas/raster/rasterCanvas.hpp"
+#include "gfx/geometry/rect.hpp"
 #include "libcore/fmt/log.hpp"
 #include "libcore/logic.hpp"
+
+void wgfx::RasterCanvas::_rasterAligned(wgfx::RasterCommand const &cmd)
+{
+
+    wgfx::GRect clipped_dest = cmd.destination.intersect(size);
+    wgfx::GRect clipped_src = cmd.source;
+
+    for (long y = clipped_dest.start.y; y < clipped_dest.end.y; y++)
+    {
+        long v = (y - clipped_dest.start.y);
+        long src_y = clipped_src.start.y + v;
+
+        for (long x = clipped_dest.start.x; x < clipped_dest.end.x; x++)
+        {
+            long u = (x - clipped_dest.start.x);
+            long src_x = clipped_src.start.x + u;
+
+            // in the future, sample it
+            auto color = cmd.data[src_x + src_y * cmd.stride];
+
+            buffer[static_cast<long>(y) * width + static_cast<long>(x)] = color;
+        }
+    }
+}
+
+void wgfx::RasterCanvas::_raster(wgfx::RasterCommand const &cmd)
+{
+
+    if (fc::abs(cmd.destination.width() - cmd.source.width()) < 0.01 &&
+        fc::abs(cmd.destination.height() - cmd.source.height()) < 0.01 &&
+        !cmd.blend)
+    {
+        _rasterAligned(cmd);
+        return;
+    }
+
+    wgfx::GRect clipped_dest = cmd.destination.intersect(size);
+    wgfx::GRect clipped_src = cmd.source;
+
+    for (long y = clipped_dest.start.y; y < clipped_dest.end.y; y++)
+    {
+
+        float v = (y - clipped_dest.start.y) / clipped_dest.height();
+        float src_y = clipped_src.start.y + v * clipped_src.height();
+
+        for (long x = clipped_dest.start.x; x < clipped_dest.end.x; x++)
+        {
+            float u = (x - clipped_dest.start.x) / clipped_dest.width();
+            float src_x = clipped_src.start.x + u * clipped_src.width();
+
+            // in the future, blur it
+            long iu = static_cast<long>(src_x);
+            long iv = static_cast<long>(src_y);
+            auto color = cmd.data[iu + iv * cmd.stride];
+
+            if (!cmd.blend || color.a == 255)
+            {
+                buffer[static_cast<long>(y) * width + static_cast<long>(x)] = color;
+            }
+            else
+            {
+                buffer[static_cast<long>(y) * width + static_cast<long>(x)].blend(color);
+            }
+        }
+    }
+}
 
 void wgfx::RasterCanvas::texturePixelAlignedFlat(TextureCommand const &cmd)
 {

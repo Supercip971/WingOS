@@ -19,10 +19,26 @@ class RasterCanvas : public wgfx::Canvas
     fc::Vec<Rgba8> _backdrop_workspace2 = {};
 
 public:
-    Rgba8 *buffer;
-    size_t width;
-    size_t height;
-    size_t bpp;
+    Rgba8 *buffer = nullptr;
+    size_t width = 0;
+    size_t height = 0;
+    size_t bpp = 0;
+
+    RasterCanvas() {}
+
+    RasterCanvas(size_t _width, size_t _height, size_t _bpp)
+        : width(_width), height(_height), bpp(_bpp)
+    {
+        buffer = new Rgba8[width * height];
+
+        this->size = GRect{{0, 0}, {(float)width, (float)height}};
+    }
+
+    RasterCanvas(Rgba8 *_buffer, size_t _width, size_t _height, size_t _bpp)
+        : buffer(_buffer), width(_width), height(_height), bpp(_bpp)
+    {
+        this->size = GRect{{0, 0}, {(float)width, (float)height}};
+    }
 
     inline constexpr void colorizeChecked(long x, long y, Rgba8 col) const
     {
@@ -79,7 +95,7 @@ public:
     // - flatx: unique color for the x span (fast aligned fill)
     // - aligned: no rotation applied
     // - fast: quick path with implementation specific details
-    void clear(FillCommand const &fill) const;
+    void _clear(FillCommand const &fill) const;
 
     void clearFlat(FillCommand const &fill) const;
 
@@ -109,6 +125,9 @@ public:
     {
         textFlat(cmd);
     }
+
+    void _rasterAligned(RasterCommand const &cmd);
+    void _raster(RasterCommand const &cmd);
 
     virtual void apply(DrawContext const &ctx, RenderCommand const &cmd) override;
 };

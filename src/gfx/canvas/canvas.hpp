@@ -168,5 +168,36 @@ public:
         scissor_stack.clear();
         size = original_size;
     };
+
+    // don't clear commands
+    virtual void render_part(GRect rect)
+    {
+        auto original_size = size;
+        DrawContext ctx = {};
+        scissor_stack.push(size);
+        size = rect.intersect(size);
+        for (auto &cmd : commands)
+        {
+            if (cmd.kind == RenderCommandKind::RENDER_KIND_SCISSOR)
+            {
+                if (cmd.scissor.rect != wgfx::GRect{})
+                {
+                    scissor_stack.push(size);
+
+                    size = cmd.scissor.rect.intersect(size);
+                }
+                else
+                {
+                    size = scissor_stack.pop();
+                }
+            }
+            else
+            {
+                apply(ctx, cmd);
+            }
+        }
+        scissor_stack.clear();
+        size = original_size;
+    }
 };
 } // namespace wgfx

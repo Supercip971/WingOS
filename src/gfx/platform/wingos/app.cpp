@@ -58,7 +58,6 @@ struct WingosWindowImpl : public wgfx::PlatformWindow
         {
         case wgfx::BACKEND_KIND_RASTER:
         {
-
             raster_canvas->bpp = 32;
             raster_canvas->width = width();
             raster_canvas->height = height();
@@ -206,11 +205,11 @@ struct WingosWindowImpl : public wgfx::PlatformWindow
 
 fc::Result<fc::SharedPtr<wgfx::PlatformWindow>>
 
-wgfx::PlatformWindow::create_native(wgfx::BackendsKinds preferred_backend)
+wgfx::PlatformWindow::create_native(WindowCreationFlags const &flags)
 {
     fc::SharedPtr<WingosWindowImpl> window = fc::SharedPtr<WingosWindowImpl>::make();
 
-    window->backend_kind = preferred_backend;
+    window->backend_kind = flags.preferred_backend();
 
     /*
     SDL_PropertiesID props = SDL_CreateProperties();
@@ -220,7 +219,18 @@ wgfx::PlatformWindow::create_native(wgfx::BackendsKinds preferred_backend)
     SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_WAYLAND_SURFACE_ROLE_CUSTOM_BOOLEAN, true);
     //  SDL_SetWindowProperty(props, SDL_PROP_WINDOW_CREATE_FLAGS_NUMBER, (preferred_backend == BackendsKinds::BACKEND_KIND_OPENGL ? SDL_WINDOW_OPENGL : 0) | SDL_WINDOW_HIGH_PIXEL_DENSITY);
 */
-    window->g_window = new prot::WindowConnection(prot::WindowConnection::create(true).take());
+
+    long comp_flags = prot::COMPOSITOR_WINDOW_FLAG_NONE;
+    if (flags.is_decorated())
+        comp_flags |= prot::COMPOSITOR_WINDOW_FLAG_HAS_DECORATION;
+    if (flags.is_wallpaper())
+        comp_flags |= prot::COMPOSITOR_WINDOW_FLAG_IS_DESKTOP;
+
+    comp_flags |= prot::COMPOSITOR_WINDOW_FLAG_TAKE_FRAMEBUFFER;
+
+    window->g_window = new prot::WindowConnection(prot::WindowConnection::create(
+                                                      (prot::CompositorWindowCreationFlags)comp_flags)
+                                                      .take());
     window->g_inputs = new prot::HIConnection(prot::HIConnection::connect().take());
     window->g_clock = new prot::ClockConnection(prot::ClockConnection::connect().take());
 

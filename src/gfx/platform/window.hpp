@@ -11,6 +11,73 @@
 namespace wgfx
 {
 
+class WindowCreationFlags
+{
+    bool _resizable = true;
+    bool _decorated = true;
+    bool _transparent = false;
+    bool _wallpaper = false;
+    BackendsKinds _preferred_backend = BackendsKinds::BACKEND_KIND_RASTER;
+
+public:
+    WindowCreationFlags() = default;
+
+    WindowCreationFlags &resizable(bool value)
+    {
+        _resizable = value;
+        return *this;
+    }
+
+    auto is_resizable() const
+    {
+        return _resizable;
+    }
+
+    WindowCreationFlags &decorated(bool value)
+    {
+        _decorated = value;
+        return *this;
+    }
+
+    auto is_decorated() const
+    {
+        return _decorated;
+    }
+
+    WindowCreationFlags &transparent(bool value)
+    {
+        _transparent = value;
+        return *this;
+    }
+
+    auto is_transparent() const
+    {
+        return _transparent;
+    }
+
+    WindowCreationFlags &wallpaper(bool value)
+    {
+        _wallpaper = value;
+        return *this;
+    }
+
+    auto is_wallpaper() const
+    {
+        return _wallpaper;
+    }
+
+    WindowCreationFlags &prefer_backend(BackendsKinds value)
+    {
+        _preferred_backend = value;
+        return *this;
+    }
+
+    auto preferred_backend() const
+    {
+        return _preferred_backend;
+    }
+};
+
 class PlatformWindow : public fc::NoCopy
 {
 public:
@@ -70,7 +137,7 @@ public:
         return {};
     }
 
-    static fc::Result<fc::SharedPtr<PlatformWindow>> create_native(BackendsKinds preferred_backend = BackendsKinds::BACKEND_KIND_RASTER);
+    static fc::Result<fc::SharedPtr<PlatformWindow>> create_native(WindowCreationFlags const &flags = WindowCreationFlags());
 };
 
 } // namespace wgfx

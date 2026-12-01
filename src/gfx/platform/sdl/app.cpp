@@ -266,11 +266,11 @@ struct SDLWindowImpl : public wgfx::PlatformWindow
 
 fc::Result<fc::SharedPtr<wgfx::PlatformWindow>>
 
-wgfx::PlatformWindow::create_native(wgfx::BackendsKinds preferred_backend)
+wgfx::PlatformWindow::create_native(WindowCreationFlags const &flags)
 {
     fc::SharedPtr<SDLWindowImpl> window = fc::SharedPtr<SDLWindowImpl>::make();
 
-    window->backend_kind = preferred_backend;
+    window->backend_kind = flags.preferred_backend();
 
     SDL_PropertiesID props = SDL_CreateProperties();
     SDL_SetStringProperty(props, SDL_PROP_WINDOW_CREATE_TITLE_STRING, "WingOS SDL Window");
@@ -280,7 +280,7 @@ wgfx::PlatformWindow::create_native(wgfx::BackendsKinds preferred_backend)
     //  SDL_SetWindowProperty(props, SDL_PROP_WINDOW_CREATE_FLAGS_NUMBER, (preferred_backend == BackendsKinds::BACKEND_KIND_OPENGL ? SDL_WINDOW_OPENGL : 0) | SDL_WINDOW_HIGH_PIXEL_DENSITY);
 
     SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_HIGH_PIXEL_DENSITY_BOOLEAN, 1);
-    if (preferred_backend == BackendsKinds::BACKEND_KIND_OPENGL)
+    if (flags.preferred_backend() == BackendsKinds::BACKEND_KIND_OPENGL)
     {
         SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_OPENGL_BOOLEAN, 1);
     }

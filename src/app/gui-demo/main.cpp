@@ -123,7 +123,7 @@ int main(int argc, char **argv)
 
     wgfx::initialize_platform();
 
-    auto window = wgfx::PlatformWindow::create_native(wgfx::BackendsKinds::BACKEND_KIND_RASTER).take();
+    auto window = wgfx::PlatformWindow::create_native().take();
 
     window->attach();
 

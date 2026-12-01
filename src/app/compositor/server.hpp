@@ -182,7 +182,7 @@ public:
 
         case prot::COMPOSITOR_CREATE_WINDOW:
         {
-            bool take_fb = initiator.arg(1) != 0;
+            prot::CompositorWindowCreationFlags flags = (prot::CompositorWindowCreationFlags)initiator.arg(1);
 
             auto wnd = new Window();
 
@@ -193,9 +193,9 @@ public:
             wnd->rect.start.y = 0;
             wnd->rect.end.x = fb.framebuffer_width;
             wnd->rect.end.y = fb.framebuffer_height;
-            wnd->is_framebuffer_taken = take_fb;
+            wnd->is_framebuffer_taken = flags & prot::CompositorWindowCreationFlags::COMPOSITOR_WINDOW_FLAG_TAKE_FRAMEBUFFER;
             wnd->framebuffer_asset = window_mem;
-            wnd->depth = cdepth++;
+            wnd->depth = flags & prot::COMPOSITOR_WINDOW_FLAG_IS_DESKTOP ? 0 : (cdepth++ + 1);
             wnd->framebuffer_mapped = window_map;
             wnd->parent = this;
 

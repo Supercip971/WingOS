@@ -18,6 +18,14 @@ enum WindowMessageType
     WINDOW_SWAP_BUFFERS,
 };
 
+enum CompositorWindowCreationFlags : long
+{
+    COMPOSITOR_WINDOW_FLAG_NONE = 0,
+    COMPOSITOR_WINDOW_FLAG_IS_DESKTOP = 1 << 0,
+    COMPOSITOR_WINDOW_FLAG_HAS_DECORATION = 1 << 1,
+    COMPOSITOR_WINDOW_FLAG_TAKE_FRAMEBUFFER = 1 << 2,
+};
+
 struct WindowGetAttributeSize
 {
     uint64_t width;
@@ -49,11 +57,12 @@ public:
         return conn;
     }
 
-    AssetHandle create_window(bool take_fb = false)
+    AssetHandle create_window(CompositorWindowCreationFlags const &flags)
     {
         IpcMessage message = {};
         message.arguments.data[0].data = COMPOSITOR_CREATE_WINDOW;
-        message.arguments.data[1].data = take_fb ? 1 : 0;
+
+        message.arguments.data[1].data = flags;
 
         auto sended_message = connection.call(message);
         if (sended_message.is_error())
@@ -65,11 +74,11 @@ public:
         return connection.handle;
     }
 
-    static fc::Result<WindowConnection> create(bool take_fb = false)
+    static fc::Result<WindowConnection> create(CompositorWindowCreationFlags flags)
     {
         auto comp = try$(WindowConnection::connect());
 
-        comp.create_window(take_fb);
+        comp.create_window(flags);
 
         return comp;
     }

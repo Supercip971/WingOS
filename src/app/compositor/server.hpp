@@ -28,7 +28,6 @@ struct Window : public prot::ManagedServerConnectionHandler
 {
 
     wgfx::GRect rect = {};
-    bool is_framebuffer_taken;
     CompositorServer *parent;
 
     Wingos::MemoryAsset framebuffer_asset;
@@ -186,20 +185,31 @@ public:
 
             auto wnd = new Window();
 
-            auto window_mem = Wingos::Space::self().allocate_physical_memory(fb.framebuffer_width * fb.framebuffer_height * 4);
+            if (flags & prot::COMPOSITOR_WINDOW_FLAG_IS_DESKTOP)
+            {
+                wnd->rect.start.x = 0;
+                wnd->rect.start.y = 0;
+                wnd->rect.end.x = fb.framebuffer_width;
+                wnd->rect.end.y = fb.framebuffer_height;
+            }
+            else
+            {
+                wnd->rect.start.x = (float)fb.framebuffer_width / 4;
+                wnd->rect.start.y = (float)fb.framebuffer_height / 4;
+                wnd->rect.end.x = 3.0 * fb.framebuffer_width / 4;
+                wnd->rect.end.y = 3.0 * fb.framebuffer_height / 4;
+            }
+
+            auto window_mem = Wingos::Space::self().allocate_physical_memory((long)(wnd->rect.width() * wnd->rect.height() * 4));
             auto window_map = Wingos::Space::self().map_memory(window_mem, ASSET_MAPPING_FLAG_READ | ASSET_MAPPING_FLAG_WRITE);
 
-            wnd->rect.start.x = 0;
-            wnd->rect.start.y = 0;
-            wnd->rect.end.x = fb.framebuffer_width;
-            wnd->rect.end.y = fb.framebuffer_height;
-            wnd->is_framebuffer_taken = flags & prot::CompositorWindowCreationFlags::COMPOSITOR_WINDOW_FLAG_TAKE_FRAMEBUFFER;
             wnd->framebuffer_asset = window_mem;
             wnd->depth = flags & prot::COMPOSITOR_WINDOW_FLAG_IS_DESKTOP ? 0 : (cdepth++ + 1);
             wnd->framebuffer_mapped = window_map;
             wnd->parent = this;
 
-            windows.push(wnd);
+            windows.add_sorted([](auto left, auto right)
+                               { return left->depth - right->depth; }, wnd);
 
             record_commands();
             return wnd;

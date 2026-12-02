@@ -94,23 +94,8 @@ public:
     {
         (void)ctx;
 
-        return $<fc::_Root>(wgfx::BLUE,
-
-                            $<fc::Stacked>(
-                                $<fc::ImageWidget>(
-                                    fc::TextureRepo::the().find("liquid-blue")),
-                                $<fc::WindowWidget>(
-
-                                    fc::WindowWidgetParams(900, 500).title(
-                                        "button window"),
-
-                                    $<fc::Centered>($<CustomWidget2>())),
-                                $<fc::WindowWidget>(
-
-                                    fc::WindowWidgetParams(900, 500).title(
-                                        "about"),
-
-                                    ($<WingosWidget>()))));
+        return $<fc::_Root>(wgfx::SLATE_DARK,
+                            $<WingosWidget>());
     }
 };
 
@@ -127,11 +112,8 @@ int main(int argc, char **argv)
 
     window->attach();
 
-    fc::TextureRepo::the().load(fc::WStr::copy("liquid-blue"), "/meta/assets/pawel-czerwinski-blue-liquid-halfres.png");
     fc::TextureRepo::the().load(fc::WStr::copy("logo-dark-low"), "/meta/assets/logo-dark-low.png");
-
     fc::FontsRepo::the().load(fc::WStr::copy("oswald@96"), "/meta/assets/oswald.ttf", 96 * window->dpi());
-
     fc::FontsRepo::the().load(fc::WStr::copy("oswald@32"), "/meta/assets/oswald.ttf", 32 * window->dpi());
 
     auto vwidgt = fc::SharedPtr<CustomWidget>::make().static_pointer_cast<fc::Widget>();
@@ -169,9 +151,7 @@ int main(int argc, char **argv)
         wgfx::Canvas *frame = window->create_frame();
 
         vwidgt->update_dirty(ctx);
-
         vwidgt->update_layout(ctx, wgfx::GRect(0, 0, window->width(), window->height()));
-
         vwidgt->render_dirty(ctx, *frame);
 
         window->end_frame(frame);

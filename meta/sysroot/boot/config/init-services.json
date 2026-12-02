@@ -20,6 +20,11 @@
       "requires": ["human-interface", "clock", "compositor", "@fs"]
     },
     {
+      "name": "gui-desktop",
+      "path": "/bin/gui-desktop",
+      "requires": ["human-interface", "clock", "compositor", "@fs"]
+    },
+    {
       "name": "ps2",
       "path": "/bin/ps2",
       "requires": ["@fs"]

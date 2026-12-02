@@ -1,0 +1,11 @@
+{
+  "$schema": "https://schemas.cute.engineering/stable/cutekit.manifest.component.v1",
+  "id": "gui-desktop",
+  "type": "exe",
+  "description": "WingOS main desktop env",
+  "requires": ["libcore", "libc", "iol", "json", "gfx-backend", "fly-catcher"],
+  "props": {
+    "pkgname": "gui-desktop",
+    "exported": "disk"
+  }
+}

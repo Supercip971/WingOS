@@ -66,25 +66,38 @@ static fc::Result<T *> syscall_check_ptr(kernel::Task *caller, T *ptr)
     return reinterpret_cast<T *>(ptr);
 }
 
-static fc::Result<uintptr_t> ksyscall_mem_own(kernel::Task *caller, SyscallMemOwn *mem_own)
+static fc::Result<Space *> _space_identify(AssetHandle handle, kernel::Task *caller)
 {
     Space *space = nullptr;
 
-    if (mem_own->target_space_handle != 0)
+    if (handle != 0) [[unlikely]]
     {
-        space = try$(
-                    caller->space()->by_handle<Space>({mem_own->target_space_handle}))
-                    .asset;
+        if (handle == SYSCALL_IPC_RECEIVE_INTERNAL_SPACE)
+        {
+            space = caller->space();
+        }
+        else
+        {
+            space = try$(caller->space()->by_handle<Space>({handle}))
+                        .asset;
+        }
     }
     else
     {
         space = caller->space();
     }
 
-    if (space == nullptr)
+    if (space == nullptr) [[unlikely]]
     {
-        return fc::Result<uintptr_t>::error("no current space");
+        return fc::Result<Space *>::error("no current space");
     }
+
+    return space;
+}
+
+static fc::Result<uintptr_t> ksyscall_mem_own(kernel::Task *caller, SyscallMemOwn *mem_own)
+{
+    Space *space = try$(_space_identify(mem_own->target_space_handle, caller));
 
     auto asset = try$(space->create_memory({
         .size = mem_own->size,
@@ -93,7 +106,6 @@ static fc::Result<uintptr_t> ksyscall_mem_own(kernel::Task *caller, SyscallMemOw
     }));
 
     mem_own->addr = asset.asset->addr;
-
     mem_own->returned_handle = asset.handle.id();
 
     return (uint64_t)asset.handle.id();
@@ -101,24 +113,13 @@ static fc::Result<uintptr_t> ksyscall_mem_own(kernel::Task *caller, SyscallMemOw
 
 static fc::Result<uintptr_t> ksyscall_map(kernel::Task *caller, SyscallMap *map)
 {
-    Space *space = nullptr;
+    Space *space = try$(_space_identify(map->target_space_handle, caller));
+
     bool need_invalidate = false;
 
-    if (map->target_space_handle != 0)
+    if (space == caller->space())
     {
-        space = try$(
-                    caller->space()->by_handle<Space>({map->target_space_handle}))
-                    .asset;
-    }
-    else
-    {
-        space = caller->space();
         need_invalidate = true;
-    }
-
-    if (space == nullptr)
-    {
-        return fc::Result<uintptr_t>::error("no current space");
     }
 
     // Detailed logging to diagnose occasional start>=end mapping requests.
@@ -157,10 +158,9 @@ static fc::Result<uintptr_t> ksyscall_map(kernel::Task *caller, SyscallMap *map)
 
 static fc::Result<size_t> ksyscall_task_create(kernel::Task *caller, SyscallTaskCreate *task_create)
 {
-    Space *space = nullptr;
+    Space *space = try$(_space_identify(task_create->target_space_handle, caller));
     if (task_create->target_space_handle != 0)
     {
-
         space = try$(
                     caller->space()->by_handle<Space>({task_create->target_space_handle}))
                     .asset;
@@ -197,22 +197,7 @@ static fc::Result<size_t> ksyscall_task_create(kernel::Task *caller, SyscallTask
 
 static fc::Result<size_t> ksyscall_space_create(kernel::Task *caller, SyscallSpaceCreate *args)
 {
-    Space *space = nullptr;
-    if (args->parent_space_handle != 0)
-    {
-        space = try$(
-                    caller->space()->by_handle<Space>({args->parent_space_handle}))
-                    .asset;
-    }
-    else
-    {
-        space = caller->space();
-    }
-
-    if (space == nullptr)
-    {
-        return fc::Result<size_t>::error("no current space");
-    }
+    Space *space = try$(_space_identify(args->parent_space_handle, caller));
 
     auto asset = try$(space->create_space(args->flags, args->rights));
 
@@ -257,23 +242,7 @@ static fc::Result<size_t> ksyscall_asset_release(kernel::Task *caller, SyscallAs
         return ksyscall_mem_release(caller, release);
     }
 
-    Space *space = nullptr;
-    if (release->space_handle != 0)
-    {
-
-        space = try$(
-                    caller->space()->by_handle<Space>(release->space_handle))
-                    .asset;
-    }
-    else
-    {
-        space = caller->space();
-    }
-
-    if (space == nullptr)
-    {
-        return fc::Result<size_t>::error("no current space");
-    }
+    Space *space = try$(_space_identify(release->space_handle, caller));
 
     auto asset = try$(space->by_handle<Asset>(release->asset_handle));
     space->asset_release(asset);
@@ -284,23 +253,7 @@ static fc::Result<size_t> ksyscall_asset_release(kernel::Task *caller, SyscallAs
 static fc::Result<size_t> ksyscall_task_launch(kernel::Task *caller, SyscallTaskLaunch *task_launch)
 {
 
-    Space *space = nullptr;
-    if (task_launch->target_space_handle != 0)
-    {
-
-        space = try$(
-                    caller->space()->by_handle<Space>(task_launch->target_space_handle))
-                    .asset;
-    }
-    else
-    {
-        space = caller->space();
-    }
-
-    if (space == nullptr)
-    {
-        return fc::Result<size_t>::error("no current space");
-    }
+    Space *space = try$(_space_identify(task_launch->target_space_handle, caller));
 
     auto task_asset = try$(space->by_handle<AssetTask>(task_launch->task_handle));
 
@@ -316,36 +269,8 @@ static fc::Result<size_t> ksyscall_task_launch(kernel::Task *caller, SyscallTask
 
 static fc::Result<size_t> ksyscall_asset_move(kernel::Task *caller, SyscallAssetMove *asset_move_args)
 {
-    Space *from_space = nullptr;
-    Space *to_space = nullptr;
-
-    if (asset_move_args->from_space_handle != 0)
-    {
-
-        from_space = try$(
-                         caller->space()->by_handle<Space>(asset_move_args->from_space_handle))
-                         .asset;
-    }
-    else
-    {
-        from_space = caller->space();
-    }
-
-    if (asset_move_args->to_space_handle != 0)
-    {
-        to_space = try$(
-                       caller->space()->by_handle<Space>(asset_move_args->to_space_handle))
-                       .asset;
-    }
-    else
-    {
-        to_space = caller->space();
-    }
-
-    if (from_space == nullptr || to_space == nullptr)
-    {
-        return fc::Result<size_t>::error("no current space");
-    }
+    Space *from_space = try$(_space_identify(asset_move_args->from_space_handle, caller));
+    Space *to_space = try$(_space_identify(asset_move_args->to_space_handle, caller));
 
     auto asset = try$(from_space->by_handle<Asset>(asset_move_args->asset_handle));
 
@@ -358,22 +283,7 @@ static fc::Result<size_t> ksyscall_asset_move(kernel::Task *caller, SyscallAsset
 
 static fc::Result<size_t> ksyscall_create_endpoint(kernel::Task *caller, SyscallIpcCreateEndpoint *create)
 {
-    Space *space = nullptr;
-    if (create->space_handle != 0)
-    {
-        space = try$(
-                    caller->space()->by_handle<Space>(create->space_handle))
-                    .asset;
-    }
-    else
-    {
-        space = caller->space();
-    }
-
-    if (space == nullptr)
-    {
-        return fc::Result<size_t>::error("no current space");
-    }
+    Space *space = try$(_space_identify(create->space_handle, caller));
 
     auto asset = try$(space->create_ipc_endpoint({
         .publish = create->publish,
@@ -390,23 +300,7 @@ static fc::Result<size_t> ksyscall_create_endpoint(kernel::Task *caller, Syscall
 static fc::Result<size_t> ksyscall_create_connection(kernel::Task *caller, SyscallIpcConnect *create)
 {
 
-    Space *space = nullptr;
-    if (create->sender_space_handle != 0)
-    {
-
-        space = try$(
-                    caller->space()->by_handle<Space>(create->sender_space_handle))
-                    .asset;
-    }
-    else
-    {
-        space = caller->space();
-    }
-
-    if (space == nullptr)
-    {
-        return fc::Result<size_t>::error("no current space");
-    }
+    Space *space = try$(_space_identify(create->sender_space_handle, caller));
 
     AssetRef<kernel::IpcEndpointConnection> conn{};
     if (create->connect_by_address)
@@ -437,25 +331,9 @@ static fc::Result<size_t> ksyscall_create_connection(kernel::Task *caller, Sysca
 
 static fc::Result<size_t> ksyscall_send(kernel::Task *caller, SyscallIpcSend *send)
 {
-    Space *space = nullptr;
-    if (send->space_handle != 0)
-    {
-
-        space = try$(
-                    caller->space()->by_handle<Space>(send->space_handle))
-                    .asset;
-    }
-    else
-    {
-        space = caller->space();
-    }
+    Space *space = try$(_space_identify(send->space_handle, caller));
     AssetRef<Space> space_ref = AssetRef<Space>(space, -1);
     AssetRef<AssetTask> return_task = AssetRef<AssetTask>(caller, -1);
-
-    if (space == nullptr)
-    {
-        return fc::Result<size_t>::error("no current space");
-    }
 
     auto connection = try$(space->by_handle<kernel::IpcEndpointConnection>(send->connection_handle));
 
@@ -496,22 +374,7 @@ static fc::Result<size_t> ksyscall_receive_internal(kernel::Task *caller, Syscal
 
 static fc::Result<size_t> ksyscall_receive(kernel::Task *caller, SyscallIpcReceive *receive)
 {
-    Space *space = nullptr;
-    if (receive->space_handle != 0 && receive->space_handle != SYSCALL_IPC_RECEIVE_INTERNAL_SPACE)
-    {
-        space = try$(
-                    caller->space()->by_handle<Space>(receive->space_handle))
-                    .asset;
-    }
-    else
-    {
-        space = caller->space();
-    }
-    if (space == nullptr)
-    {
-        return fc::Result<size_t>::error("no current space");
-    }
-
+    Space *space = try$(_space_identify(receive->space_handle, caller));
     AssetRef<Space> space_ref = AssetRef<Space>(space, -1);
     if (receive->space_handle == SYSCALL_IPC_RECEIVE_INTERNAL_SPACE)
     {
@@ -558,24 +421,10 @@ static fc::Result<size_t> ksyscall_receive(kernel::Task *caller, SyscallIpcRecei
 static fc::Result<size_t> ksyscall_ipc_call(kernel::Task *caller, SyscallIpcCall *call)
 {
 
-    Space *space = nullptr;
-    if (call->space_handle != 0)
-    {
-        space = try$(
-                    caller->space()->by_handle<Space>(call->space_handle))
-                    .asset;
-    }
-    else
-    {
-        space = caller->space();
-    }
+    Space *space = try$(_space_identify(call->space_handle, caller));
+
     AssetRef<Space> space_ref = AssetRef<Space>(space, -1);
     AssetRef<AssetTask> return_task = AssetRef<AssetTask>(caller, -1);
-
-    if (space == nullptr)
-    {
-        return fc::Result<size_t>::error("no current space");
-    }
 
     auto connection = try$(space->by_handle<kernel::IpcEndpointConnection>(call->connection_handle));
 
@@ -587,22 +436,7 @@ static fc::Result<size_t> ksyscall_ipc_call(kernel::Task *caller, SyscallIpcCall
 static fc::Result<size_t> ksyscall_ipc_reply(kernel::Task *caller, SyscallIpcReply *reply)
 {
 
-    Space *space = nullptr;
-    if (reply->space_handle != AssetHandle::selfSpace())
-    {
-        space = try$(
-                    caller->space()->by_handle<Space>(reply->space_handle))
-                    .asset;
-    }
-    else
-    {
-        space = caller->space();
-    }
-
-    if (space == nullptr)
-    {
-        return fc::Result<size_t>::error("no current space");
-    }
+    Space *space = try$(_space_identify(reply->space_handle, caller));
     AssetRef<Space> space_ref = AssetRef<Space>(space, -1);
 
     auto ret_task = try$(space->by_handle<kernel::IpcMessageReturnTask>(reply->return_task_handle));
@@ -614,22 +448,7 @@ static fc::Result<size_t> ksyscall_ipc_reply(kernel::Task *caller, SyscallIpcRep
 
 static fc::Result<size_t> ksyscall_ipc_asset_info(kernel::Task *caller, SyscallAssetInfo *info)
 {
-    Space *space = nullptr;
-    if (info->space_handle != 0)
-    {
-        space = try$(
-                    caller->space()->by_handle<Space>(info->space_handle))
-                    .asset;
-    }
-    else
-    {
-        space = caller->space();
-    }
-
-    if (space == nullptr)
-    {
-        return fc::Result<size_t>::error("no current space");
-    }
+    Space *space = try$(_space_identify(info->space_handle, caller));
 
     AssetRef<Asset> asset;
     if (!info->use_index && info->asset_handle == AssetHandle::selfSpace())
@@ -690,22 +509,7 @@ static fc::Result<size_t> ksyscall_ipc_asset_info(kernel::Task *caller, SyscallA
 
 static fc::Result<size_t> ksyscall_vm_create(kernel::Task *caller, SyscallCreateVm *vm_create)
 {
-    Space *space = nullptr;
-    if (vm_create->space_handle != 0)
-    {
-        space = try$(
-                    caller->space()->by_handle<Space>(vm_create->space_handle))
-                    .asset;
-    }
-    else
-    {
-        space = caller->space();
-    }
-
-    if (space == nullptr)
-    {
-        return fc::Result<size_t>::error("no current space");
-    }
+    Space *space = try$(_space_identify(vm_create->space_handle, caller));
 
     vm_create->result_vm = try$(
                                space->create_vm())
@@ -716,22 +520,7 @@ static fc::Result<size_t> ksyscall_vm_create(kernel::Task *caller, SyscallCreate
 
 static fc::Result<size_t> ksyscall_vm_mapping_create(kernel::Task *caller, SyscallCreateVmMapping *mapping_create)
 {
-    Space *space = nullptr;
-    if (mapping_create->space_handle != 0)
-    {
-        space = try$(
-                    caller->space()->by_handle<Space>(mapping_create->space_handle))
-                    .asset;
-    }
-    else
-    {
-        space = caller->space();
-    }
-
-    if (space == nullptr)
-    {
-        return fc::Result<size_t>::error("no current space");
-    }
+    Space *space = try$(_space_identify(mapping_create->space_handle, caller));
 
     AssetRef<AssetVm> vm = try$(space->by_handle(mapping_create->vm_handle));
     AssetRef<AssetMemory> physical_mem = try$(space->by_handle(mapping_create->physical_mem_handle));
@@ -750,17 +539,7 @@ static fc::Result<size_t> ksyscall_vm_mapping_create(kernel::Task *caller, Sysca
 
 static fc::Result<size_t> ksyscall_vm_reg_read(kernel::Task *caller, SyscallVmRegRead *write)
 {
-    Space *space = caller->space();
-    if (write->space_handle != 0)
-    {
-        space = try$(
-                    caller->space()->by_handle<Space>(write->space_handle))
-                    .asset;
-    }
-    if (space == nullptr)
-    {
-        return fc::Result<size_t>::error("space not found");
-    }
+    Space *space = try$(_space_identify(write->space_handle, caller));
     AssetRef<AssetVm> vm = try$(space->by_handle(write->vm_handle));
 
     uint64_t value = vm->getRegister8(write->address);
@@ -771,17 +550,8 @@ static fc::Result<size_t> ksyscall_vm_reg_read(kernel::Task *caller, SyscallVmRe
 
 static fc::Result<size_t> ksyscall_vm_reg_write(kernel::Task *caller, SyscallVmRegWrite *write)
 {
-    Space *space = caller->space();
-    if (write->space_handle != 0)
-    {
-        space = try$(
-                    caller->space()->by_handle<Space>(write->space_handle))
-                    .asset;
-    }
-    if (space == nullptr)
-    {
-        return fc::Result<size_t>::error("space not found");
-    }
+    Space *space = try$(_space_identify(write->space_handle, caller));
+
     AssetRef<AssetVm> vm = try$(space->by_handle(write->vm_handle));
 
     vm->setRegister8(write->address, write->value);
@@ -791,17 +561,7 @@ static fc::Result<size_t> ksyscall_vm_reg_write(kernel::Task *caller, SyscallVmR
 
 static fc::Result<size_t> ksyscall_signal_create(kernel::Task *caller, SyscallSignalCreate *start)
 {
-    Space *space = caller->space();
-    if (start->target_space_handle != 0)
-    {
-        space = try$(
-                    caller->space()->by_handle<Space>(start->target_space_handle))
-                    .asset;
-    }
-    if (space == nullptr)
-    {
-        return fc::Result<size_t>::error("space not found");
-    }
+    Space *space = try$(_space_identify(start->target_space_handle, caller));
 
     auto asset = try$(space->create_signal_endpoint());
 
@@ -811,17 +571,7 @@ static fc::Result<size_t> ksyscall_signal_create(kernel::Task *caller, SyscallSi
 
 static fc::Result<size_t> ksyscall_signal_ping(kernel::Task *caller, SyscallSignalPing *ping)
 {
-    Space *space = caller->space();
-    if (ping->target_space_handle != 0)
-    {
-        space = try$(
-                    caller->space()->by_handle<Space>(ping->target_space_handle))
-                    .asset;
-    }
-    if (space == nullptr)
-    {
-        return fc::Result<size_t>::error("space not found");
-    }
+    Space *space = try$(_space_identify(ping->target_space_handle, caller));
 
     auto endpoint = try$(space->by_handle<kernel::SignalEndpoint>(ping->handle));
 
@@ -838,25 +588,7 @@ static fc::Result<size_t> ksyscall_signal_ping(kernel::Task *caller, SyscallSign
 
 static fc::Result<size_t> ksyscall_ipc_x86_port(kernel::Task *caller, SyscallIpcX86Port *port)
 {
-    Space *space = nullptr;
-    if (port->space_handle != 0)
-    {
-        space = try$(
-                    caller->space()->by_handle<Space>(port->space_handle))
-                    .asset;
-    }
-    else
-    {
-        space = caller->space();
-    }
-
-    if (space == nullptr)
-    {
-        return fc::Result<size_t>::error("no current space");
-    }
-
-    // TODO: do right permissions check
-
+    (void)caller;
     if (port->read)
     {
         switch (port->size)

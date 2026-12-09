@@ -138,7 +138,7 @@ public:
     }
 
     template <IsConvertibleTo<T> F>
-    T *push(F v)
+    T *push(F &&v)
     {
         auto node = (Node *)malloc(sizeof(Node));
 

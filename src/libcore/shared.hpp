@@ -2,6 +2,7 @@
 
 #include <libcore/bound.hpp>
 #include <stddef.h>
+#include <utility>
 
 namespace fc
 {
@@ -26,7 +27,7 @@ public:
         ControlBlock() = default;
 
         template <typename... Args>
-        ControlBlock(Args... args)
+        ControlBlock(Args &&...args)
             : data(std::forward<Args>(args)...)
         {
         }
@@ -47,7 +48,7 @@ public:
     }
 
     template <typename... Args>
-    static SharedPtr<T> make(Args... args)
+    static SharedPtr<T> make(Args &&...args)
     {
         SharedPtr<T> ptr = {};
         ptr.control_block = new ControlBlock(std::forward<Args>(args)...);

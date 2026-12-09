@@ -41,8 +41,6 @@ class ImageWidget : public Widget
 public:
     ~ImageWidget() override = default;
 
-    ImageWidget(fc::SharedPtr<wgfx::Texture> &_img) : img(_img) {}
-
     ImageWidget(fc::SharedPtr<wgfx::Texture> _img) : img(_img) {}
 
     ImageWidget(fc::SharedPtr<wgfx::Texture> _img, ImageWidgetLayout layout) : img(_img), _layout(layout) {}

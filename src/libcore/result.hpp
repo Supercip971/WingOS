@@ -100,14 +100,14 @@ public:
     }
 
     template <typename U>
-    static constexpr Result<ValT, ErrT> success(U val bounded$)
+    static constexpr Result<ValT, ErrT> success(U &&val)
         requires fc::IsConvertibleTo<U, ValueType>
     {
         return Result<ValT, ErrT>(ValueType(std::forward<U>(val)));
     }
 
     template <typename E>
-    static constexpr Result<ValT, ErrT> error(E err bounded$)
+    static constexpr Result<ValT, ErrT> error(E &&err)
         requires fc::IsConvertibleTo<E, ErrorType>
     {
         return Result<ValT, ErrT>(ErrorType(std::forward<E>(err)));

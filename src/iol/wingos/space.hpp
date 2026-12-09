@@ -84,7 +84,7 @@ struct Space
         sys$asset_release_mem(ptr, (void *)(size + (uintptr_t)ptr));
     }
 
-    void release_asset(UAsset asset) const
+    void release_asset(const UAsset &asset) const
     {
         sys$asset_release(handle, asset.handle);
     }

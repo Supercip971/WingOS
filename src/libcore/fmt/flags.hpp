@@ -115,7 +115,7 @@ constexpr FormatFlags<T> operator|(const FormatFlags<T> &a, FmtFlag flag)
     default:
         break;
     }
-    return std::forward<FormatFlags<T>>(b);
+    return b;
 }
 
 template <typename T>
@@ -138,7 +138,7 @@ constexpr FormatFlags<T> operator|(FormatFlags<T> &&a, FmtFlag flag)
     default:
         break;
     }
-    return std::forward<FormatFlags<T>>(a);
+    return std::move(a);
 }
 
 } // namespace fmt

@@ -3,7 +3,6 @@
 #include "libcore/fmt/fmt_str.hpp"
 #include "libcore/str_writer.hpp"
 
-#include "gfx/backend.hpp"
 #include "gfx/canvas/canvas.hpp"
 #include "gfx/color.hpp"
 #include "gfx/event/event.hpp"
@@ -17,16 +16,13 @@
 #include "ui/image-manager.hpp"
 #include "ui/widgets/button.hpp"
 #include "ui/widgets/callback.hpp"
-#include "ui/widgets/centered.hpp"
 #include "ui/widgets/image.hpp"
 #include "ui/widgets/padded.hpp"
 #include "ui/widgets/root.hpp"
-#include "ui/widgets/stacked.hpp"
 #include "ui/widgets/statefull.hpp"
 #include "ui/widgets/text.hpp"
 #include "ui/widgets/vflex.hpp"
 #include "ui/widgets/widget.hpp"
-#include "ui/widgets/window.hpp"
 
 struct MyState
 {

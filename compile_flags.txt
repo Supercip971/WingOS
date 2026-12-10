@@ -1,5 +1,5 @@
 -Isrc/
--std=c++2b
+-std=c++26
 -D__ck_kernel__
 -D__LSP
 -D_MATH_H

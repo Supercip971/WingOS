@@ -38,7 +38,7 @@ public:
 
     inline constexpr void blend(Rgba8 to)
     {
-        if (a && to.a == 0)
+        if (to.a == 0)
         {
             return;
         }

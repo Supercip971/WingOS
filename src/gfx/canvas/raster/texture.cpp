@@ -41,17 +41,19 @@ void wgfx::RasterCanvas::_raster(wgfx::RasterCommand const &cmd)
     }
 
     wgfx::GRect clipped_dest = cmd.destination.intersect(size);
+    wgfx::GRect clipped_dest_cmd = cmd.destination;
+
     wgfx::GRect clipped_src = cmd.source;
 
     for (long y = clipped_dest.start.y; y < clipped_dest.end.y; y++)
     {
 
-        float v = (y - clipped_dest.start.y) / clipped_dest.height();
+        float v = (y - clipped_dest_cmd.start.y) / clipped_dest_cmd.height();
         float src_y = clipped_src.start.y + v * clipped_src.height();
 
         for (long x = clipped_dest.start.x; x < clipped_dest.end.x; x++)
         {
-            float u = (x - clipped_dest.start.x) / clipped_dest.width();
+            float u = (x - clipped_dest_cmd.start.x) / clipped_dest_cmd.width();
             float src_x = clipped_src.start.x + u * clipped_src.width();
 
             // in the future, blur it

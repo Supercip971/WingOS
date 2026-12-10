@@ -88,7 +88,7 @@ public:
 
         wgfx::Painter paint = this->_parms._bg;
 
-        paint.blur = 64.f;
+        paint.blur = 0.f;
 
         auto b = this->bounds();
 

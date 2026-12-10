@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <stddef.h>
 
+#include "libcore/str_writer.hpp"
 #include "protocols/hi/human_interface.hpp"
 
 #include "gfx/canvas/raster/rasterCanvas.hpp"
@@ -11,6 +12,9 @@
 #include "libcore/ds/vec.hpp"
 #include "libcore/shared.hpp"
 #include "protocols/compositor/window.hpp"
+#include "ui/context.hpp"
+#include "ui/widgets/statefull.hpp"
+#include "ui/widgets/widget.hpp"
 
 class DesktopWindow
 {
@@ -18,6 +22,9 @@ public:
     uintptr_t uid = 0;
     int depth = 0;
     wgfx::GRect rect = {};
+    wgfx::GRect rendered_rect = {};
+    prot::CompositorWindowCreationFlags flags = prot::COMPOSITOR_WINDOW_FLAG_NONE;
+    fc::WStr key = {};
     bool dirty = false;
 
     Wingos::MemoryAsset framebuffer_asset = {};
@@ -26,10 +33,38 @@ public:
     void mark_dirty();
 };
 
+struct DesktopWindowState
+{
+    fc::SharedPtr<DesktopWindow> window;
+    size_t tick;
+};
+
+class DesktopWindowWidget : public fc::Statefull<DesktopWindowState>
+{
+public:
+    DesktopWindowWidget(DesktopWindowState state);
+
+    wgfx::GRect layout(const fc::UiContext &ctx, wgfx::GRect constraint) override;
+    fc::SharedPtr<fc::Widget> build(const fc::UiContext &ctx) override;
+};
+
+struct DeWindows
+{
+    fc::Vec<fc::SharedPtr<DesktopWindow>> *windows = nullptr;
+};
+
+class DesktopEnvironnementWidgets : public fc::Statefull<DeWindows>
+{
+public:
+    fc::SharedPtr<fc::Widget> build(const fc::UiContext &ctx) override;
+};
+
 class DesktopEnvironnement
 {
     fc::Vec<fc::SharedPtr<DesktopWindow>> windows;
 
+    DesktopEnvironnementWidgets desktop_widgets = {};
+    fc::UiContext ctx = {};
     size_t window_uid = 1;
 
     wgfx::RasterCanvas raster_canvas = {};

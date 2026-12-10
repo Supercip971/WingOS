@@ -10,8 +10,8 @@
     },
     "requires": [
         "libcore",
-        "gfx-canvas-backend-raster"
-
+        "gfx-canvas-backend-raster",
+        "fly-catcher"
     ],
     "enableIf": {
         "sys": [

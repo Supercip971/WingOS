@@ -21,7 +21,7 @@ struct DrageableContainerParams
 {
     wgfx::CompositeColor _bg = wgfx::CONTAINER_FILL;
     wgfx::CompositeColor _border = wgfx::CONTAINER_BORDER;
-    float _radius = 16.f;
+    float _radius = 0.f;
     float _elevation = 12.0f;
     fc::SharedPtr<fc::WStr> _title;
     float _width = 0;
@@ -210,7 +210,7 @@ public:
 
         wgfx::Painter paint = this->_parms._bg;
 
-        paint.blur = 64.f;
+        paint.blur = 0.f;
 
         auto b = this->bounds();
 

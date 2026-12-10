@@ -30,6 +30,11 @@ struct GRect
         return new_rect;
     }
 
+    constexpr GRect only_bounds() const
+    {
+        return GRect({}, end - start);
+    }
+
     constexpr void width(float value)
     {
         end.x = start.x + value;

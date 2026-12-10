@@ -1,10 +1,17 @@
 #include "app/compositor/DE.hpp"
 #include <string.h>
 
+#include "libcore/fmt/fmt_str.hpp"
+
 #include "app/compositor/cursor.hpp"
 #include "gfx/color.hpp"
 #include "iol/wingos/space.hpp"
 #include "libcore/logic.hpp"
+#include "ui/font-manager.hpp"
+#include "ui/widgets/bitmap.hpp"
+#include "ui/widgets/padded.hpp"
+#include "ui/widgets/stacked.hpp"
+#include "ui/widgets/window.hpp"
 #include "wingos-headers/asset.h"
 
 void DesktopWindow::mark_dirty()
@@ -12,24 +19,79 @@ void DesktopWindow::mark_dirty()
     dirty = true;
 }
 
+DesktopWindowWidget::DesktopWindowWidget(DesktopWindowState state)
+    : fc::Statefull<DesktopWindowState>()
+{
+    window = state.window;
+    tick = state.tick;
+}
+
+wgfx::GRect DesktopWindowWidget::layout(const fc::UiContext &ctx, wgfx::GRect constraint)
+{
+    auto res = fc::Widget::layout(ctx, constraint);
+    if (window)
+    {
+        window->rendered_rect = res;
+    }
+    return res;
+}
+
+fc::SharedPtr<fc::Widget> DesktopWindowWidget::build(const fc::UiContext &ctx)
+{
+    (void)ctx;
+
+    auto bitmap = $<fc::BitmapWidget>(
+        window->framebuffer_mapped.ptr(),
+        window->rect.only_bounds(),
+        (size_t)window->rect.width());
+
+    if (window->flags & prot::COMPOSITOR_WINDOW_FLAG_IS_DESKTOP)
+    {
+        return bitmap;
+    }
+
+    return $<fc::WindowWidget>(
+        fc::WindowWidgetParams()
+            .width(window->rect.width())
+            .height(window->rect.height())
+            .title("Wingos desktop window"),
+        bitmap);
+}
+
+fc::SharedPtr<fc::Widget> DesktopEnvironnementWidgets::build(const fc::UiContext &ctx)
+{
+    (void)ctx;
+
+    auto stacked = fc::SharedPtr<fc::Stacked>::make();
+
+    if (windows != nullptr)
+    {
+        for (size_t i = 0; i < windows->len(); i++)
+        {
+            auto &w = (*windows)[i];
+
+            if (!w)
+            {
+                continue;
+            }
+
+            auto widget = $<fc::LPadded>(
+                fc::Padded().left(w->rect.start.x).top(w->rect.start.y),
+                $<DesktopWindowWidget>(DesktopWindowState{w, 0}));
+            widget->_key = w->key.view();
+
+            stacked->insertChild(widget);
+        }
+    }
+
+    return stacked.static_pointer_cast<fc::Widget>();
+}
+
 void DesktopEnvironnement::record_commands()
 {
     raster_canvas.clear(wgfx::SLATE_DARK);
 
-    for (size_t i = 0; i < windows.len(); i++)
-    {
-        auto &window = windows[i];
-
-        raster_canvas.drawRaster(
-            (wgfx::Rgba8 *)
-                window->framebuffer_mapped.ptr(),
-            wgfx::GRect{
-                {0, 0},
-                {window->rect.width(), window->rect.height()}},
-            window->rect,
-            false,
-            window->rect.width());
-    }
+    desktop_widgets.rerender(ctx, raster_canvas);
 
     raster_canvas.drawRaster(
         (wgfx::Rgba8 *)cursor.data(),
@@ -41,15 +103,21 @@ void DesktopEnvironnement::record_commands()
 
 void DesktopEnvironnement::swapped_raster(wgfx::GRect const &rendered)
 {
-    raster_canvas.render_part(rendered);
-
-    for (size_t i = 0; i < rendered.height() && i + rendered.start.y < display_height; i++)
+    wgfx::GRect clipped = rendered.intersect(wgfx::GRect(0, 0, display_width, display_height));
+    if (clipped.width() <= 0 || clipped.height() <= 0)
     {
-        size_t origin_y = ((size_t)rendered.start.y + i) * display_width * 4;
+        return;
+    }
 
-        memcpy((void *)((uintptr_t)mapped_back_buffer + origin_y + ((size_t)rendered.start.x * 4)),
-               (void *)((uintptr_t)front_buffer + origin_y + ((size_t)rendered.start.x * 4)),
-               (size_t)(rendered.width() * 4)); // copy scanline
+    raster_canvas.render_part(clipped);
+
+    for (size_t i = 0; i < (size_t)clipped.height() && i + (size_t)clipped.start.y < display_height; i++)
+    {
+        size_t origin_y = ((size_t)clipped.start.y + i) * display_width * 4;
+
+        memcpy((void *)((uintptr_t)mapped_back_buffer + origin_y + ((size_t)clipped.start.x * 4)),
+               (void *)((uintptr_t)front_buffer + origin_y + ((size_t)clipped.start.x * 4)),
+               (size_t)(clipped.width() * 4)); // copy scanline
     }
 }
 
@@ -71,6 +139,18 @@ DesktopEnvironnement::DesktopEnvironnement(size_t width, size_t height, void *_m
     raster_canvas = wgfx::RasterCanvas((wgfx::Rgba8 *)front_buffer, width, height, 4);
 
     memset(mapped_back_buffer, 0xff, display_width * display_height * 4);
+
+    fc::FontsRepo::the().load(fc::WStr::copy("oswald@32"), "/meta/assets/oswald.ttf", 32);
+
+    ctx = {};
+    ctx.theme = fc::Theme::wingos();
+    ctx.dpi = 1.f;
+
+    desktop_widgets.windows = &this->windows;
+    desktop_widgets.mount(ctx);
+    desktop_widgets.relayout(ctx, wgfx::GRect(0, 0, display_width, display_height));
+
+    record_commands();
 }
 
 void DesktopEnvironnement::handle_input_event(prot::HIEvent &ev)
@@ -92,12 +172,18 @@ void DesktopEnvironnement::handle_input_event(prot::HIEvent &ev)
 
 void DesktopEnvironnement::render_dirty()
 {
+    if (desktop_widgets.update_dirty(ctx))
+    {
+        desktop_widgets.update_layout(ctx, wgfx::GRect(0, 0, display_width, display_height));
+        record_commands();
+    }
+
     for (size_t i = 0; i < windows.len(); i++)
     {
         auto &window = windows[i];
         if (window->dirty)
         {
-            swapped_raster(window->rect);
+            swapped_raster(window->rendered_rect);
             window->dirty = false;
         }
     }
@@ -108,6 +194,8 @@ fc::SharedPtr<DesktopWindow> DesktopEnvironnement::create_window(prot::Composito
     fc::SharedPtr<DesktopWindow> wnd = fc::SharedPtr<DesktopWindow>::make();
 
     wnd->uid = window_uid++;
+    wnd->flags = flags;
+    wnd->key = fmt::format_str("{}", wnd->uid).take();
 
     if (flags & prot::COMPOSITOR_WINDOW_FLAG_IS_DESKTOP)
     {
@@ -123,6 +211,8 @@ fc::SharedPtr<DesktopWindow> DesktopEnvironnement::create_window(prot::Composito
         wnd->rect.end.x = 3.0 * display_width / 4;
         wnd->rect.end.y = 3.0 * display_height / 4;
     }
+
+    wnd->rendered_rect = wnd->rect;
 
     auto window_mem = Wingos::Space::self().allocate_physical_memory((long)(wnd->rect.width() * wnd->rect.height() * 4));
     auto window_map = Wingos::Space::self().map_memory(window_mem, ASSET_MAPPING_FLAG_READ | ASSET_MAPPING_FLAG_WRITE);
@@ -140,6 +230,10 @@ fc::SharedPtr<DesktopWindow> DesktopEnvironnement::create_window(prot::Composito
                                return -1;
                            return left->depth - right->depth; },
                        wnd);
+
+    desktop_widgets.setState([]() {});
+    desktop_widgets.update_dirty(ctx);
+    desktop_widgets.update_layout(ctx, wgfx::GRect(0, 0, display_width, display_height));
 
     record_commands();
 

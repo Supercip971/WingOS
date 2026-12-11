@@ -36,16 +36,29 @@ public:
             (uint8_t)(((uint16_t)a)));
     }
 
+    // stolen from skiftos current is background and to is foreground
+    // https://github.com/skift-org/karm/blob/main/src/karm-gfx/pixels/color.cpp#L66
     inline constexpr void blend(Rgba8 to)
     {
         if (to.a == 0)
         {
             return;
         }
-        r = (uint8_t)(((uint16_t)r * (255 - (uint16_t)a) + (uint16_t)to.r * to.a) / ((uint16_t)(255 - a) + (uint16_t)to.a));
-        g = (uint8_t)(((uint16_t)g * (255 - (uint16_t)a) + (uint16_t)to.g * to.a) / ((uint16_t)(255 - a) + (uint16_t)to.a));
-        b = (uint8_t)(((uint16_t)b * (255 - (uint16_t)a) + (uint16_t)to.b * to.a) / ((uint16_t)(255 - a) + (uint16_t)to.a));
-        a = (uint8_t)(((uint16_t)a * (255 - (uint16_t)a) + (uint16_t)to.a * to.a) / ((uint16_t)(255 - a) + (uint16_t)to.a));
+
+        if (a == 255)
+        {
+            r = (r * 255u * (255u - to.a) + 255u * to.a * to.r) / 65025;
+            g = (g * 255u * (255u - to.a) + 255u * to.a * to.g) / 65025;
+            b = (b * 255u * (255u - to.a) + 255u * to.a * to.b) / 65025;
+            return;
+        }
+
+        uint16_t d = 255u * (a + to.a) - a * to.a;
+
+        r = (r * a * (255u - to.a) + to.r * to.a * 255u) / d;
+        g = (g * a * (255u - to.a) + to.g * to.a * 255u) / d;
+        b = (b * a * (255u - to.a) + to.b * to.a * 255u) / d;
+        a = d / 255u;
     }
 
     inline constexpr void blendGamma(Rgba8 to, float alpha)
@@ -311,7 +324,6 @@ constexpr fc::Result<int> format_v(Targ &target, fmt::FormatFlags<C> color)
     target.write(fc::Str(" }"));
     return 0;
 }
-
 }; // namespace wgfx
 
 ; // namespace wgfx

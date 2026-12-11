@@ -95,28 +95,31 @@ void wgfx::RasterCanvas::texturePixelAlignedFlat(TextureCommand const &cmd)
 
 void wgfx::RasterCanvas::texture(TextureCommand const &cmd)
 {
-    if (cmd.tex->query_image_rgba8().has_value())
-    {
-        auto &image = cmd.tex->query_image_rgba8().value();
-
-        for (long y = fc::max(cmd.rect.start.y, size.start.y); y < fc::min(cmd.rect.end.y, size.end.y); y++)
-        {
-            float iy = y - cmd.rect.start.y;
-
-            float v = (iy / (cmd.rect.end.y - cmd.rect.start.y)) * image.height();
-            for (long x = fc::max(cmd.rect.start.x, size.start.x); x < fc::min(cmd.rect.end.x, size.end.x); x++)
-            {
-                float ix = x - cmd.rect.start.x;
-                float u = (ix / (cmd.rect.end.x - cmd.rect.start.x)) * image.width();
-
-                auto color = image.data()[static_cast<long>(v) * image.width() + static_cast<long>(u)];
-                buffer[static_cast<long>(y) * width + static_cast<long>(x)].blend(color);
-            }
-        }
-    }
-    else
+    if (!cmd.tex->query_image_rgba8().has_value()) [[unlikely]]
     {
         fmt::warn$("Unable to query rgba 8 bit image, please preload it with texture.compute_image_rgba8() before using image widget with rasterizer backend");
         return;
+    }
+
+    auto const &image = cmd.tex->query_image_rgba8().value();
+
+    auto y_start = fc::max(cmd.rect.start.y, size.start.y);
+    auto y_end = fc::min(cmd.rect.end.y, size.end.y);
+
+    auto x_start = fc::max(cmd.rect.start.x, size.start.x);
+    auto x_end = fc::min(cmd.rect.end.x, size.end.x);
+
+    for (long y = y_start; y < y_end; y++)
+    {
+        float iy = y - cmd.rect.start.y;
+        long v = static_cast<long>((iy / cmd.rect.height()) * image.height()) * image.width();
+        for (long x = x_start; x < x_end; x++)
+        {
+            float ix = x - cmd.rect.start.x;
+            float u = (ix / cmd.rect.width()) * image.width();
+
+            auto color = image.data()[v + static_cast<long>(u)];
+            buffer[static_cast<long>(y) * width + static_cast<long>(x)].blend(color);
+        }
     }
 }

@@ -11,6 +11,7 @@
 #include "gfx/text/font.hpp"
 #include "gfx/text/utf-text.hpp"
 #include "libcore/ds/vec.hpp"
+#include "libcore/optional.hpp"
 #include "libcore/shared.hpp"
 
 namespace wgfx
@@ -24,9 +25,9 @@ protected:
     RenderCommands commands;
 
 public:
-    wgfx::GRect size;
-    wgfx::GRect context_size;
-    fc::Vec<wgfx::GRect> scissor_stack;
+    wgfx::GRect size = {};
+    wgfx::GRect context_size = {};
+    fc::Vec<wgfx::GRect> scissor_stack = {};
 
     virtual ~Canvas() = default;
 
@@ -41,17 +42,24 @@ public:
         return commands;
     }
 
-    void recordApply(RenderCommands const &cmds, wgfx::GRect constraint)
+    void recordApply(RenderCommands const &cmds)
     {
         if (cmds.len() == 0)
-        {
             return;
-        }
-        startScissor(constraint);
         for (auto &cmd : cmds)
         {
             commands.push(cmd);
         }
+    }
+
+    void recordApply(RenderCommands const &cmds, wgfx::GRect constraint)
+    {
+        if (constraint.size().squared_length() < 1.f)
+        {
+            return;
+        }
+        startScissor(constraint);
+        recordApply(cmds);
         endScissor();
     }
 
@@ -60,7 +68,6 @@ public:
         RenderCommand cmd = RenderCommand::from((FillCommand){
             .paint = color,
         });
-        cmd.constraint = size;
         commands.clear();
         commands.push(cmd);
     }
@@ -73,6 +80,7 @@ public:
             .rect = rect,
             .radius = radius,
         });
+
         commands.push(cmd);
     }
 
@@ -103,6 +111,7 @@ public:
             .contour = contour,
             .pos = pos,
         });
+
         commands.push(cmd);
     }
 
@@ -140,10 +149,11 @@ public:
         (void)cmd;
     };
 
-    virtual void flush()
+    fc::Optional<GRect> flush()
     {
         auto original_size = size;
         DrawContext ctx = {};
+        fc::Optional<GRect> dirty_rect = fc::novalue;
         for (auto &cmd : commands)
         {
             if (cmd.kind == RenderCommandKind::RENDER_KIND_SCISSOR)
@@ -154,19 +164,21 @@ public:
 
                     size = cmd.scissor.rect.intersect(size);
                 }
-                else
+                else if (scissor_stack.len() > 0)
                 {
                     size = scissor_stack.pop();
                 }
             }
             else
             {
+                dirty_rect = dirty_rect.has_value() ? dirty_rect.value().merge(size) : size;
                 apply(ctx, cmd);
             }
         }
         commands.clear();
         scissor_stack.clear();
         size = original_size;
+        return dirty_rect;
     };
 
     // don't clear commands

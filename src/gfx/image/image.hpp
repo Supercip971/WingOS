@@ -20,11 +20,11 @@ public:
     size_t _width{0};
     size_t _height{0};
 
-    size_t width() const { return _width; }
+    inline size_t width() const { return _width; }
 
-    size_t height() const { return _height; }
+    inline size_t height() const { return _height; }
 
-    Format *data() const { return _data; }
+    inline Format *data() const { return _data; }
 
     Image() : _data(nullptr) {}
 

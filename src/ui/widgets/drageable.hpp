@@ -157,48 +157,46 @@ public:
 
         if (ev.kind == wgfx::UEvent::Kind::MOUSE_MOVE && this->_is_dragging)
         {
-            setState([&]()
-                     {
-                off_x += ev.mouse.absx - old_mouse_x;
-                off_y += ev.mouse.absy - old_mouse_y;
-                old_mouse_x = ev.mouse.absx;
-                old_mouse_y = ev.mouse.absy; });
+            off_x += ev.mouse.absx - old_mouse_x;
+            off_y += ev.mouse.absy - old_mouse_y;
+            old_mouse_x = ev.mouse.absx;
+            old_mouse_y = ev.mouse.absy;
+            notify();
             return true;
         }
         else if (ev.kind == wgfx::UEvent::Kind::MOUSE_MOVE && this->_is_resizing)
         {
-            setState([&]()
-                     {
-                        width += ev.mouse.absx - old_mouse_x;
-                        height += ev.mouse.absy - old_mouse_y;
-                        old_mouse_x = ev.mouse.absx;
-                        old_mouse_y = ev.mouse.absy; });
+            width += ev.mouse.absx - old_mouse_x;
+            height += ev.mouse.absy - old_mouse_y;
+            old_mouse_x = ev.mouse.absx;
+            old_mouse_y = ev.mouse.absy;
+            notify();
             return true;
         }
         else if (ev.kind == wgfx::UEvent::Kind::MOUSE_CLICK && (!this->_is_dragging) && (!this->_is_resizing))
         {
 
-            setState([&]()
-                     {
-                         if (ev.mouse.left)
-                         {
-                             this->_is_dragging = true;
-                         }
-                         else if (ev.mouse.right)
-                         {
-                             this->_is_resizing = true;
-                         }
-                         old_mouse_x = ev.mouse.absx;
-                         old_mouse_y = ev.mouse.absy; });
+            if (ev.mouse.left)
+            {
+                this->_is_dragging = true;
+            }
+            else if (ev.mouse.right)
+            {
+                this->_is_resizing = true;
+            }
+            old_mouse_x = ev.mouse.absx;
+            old_mouse_y = ev.mouse.absy;
 
+            notify();
             return true;
         }
         else if (ev.kind == wgfx::UEvent::Kind::MOUSE_RELEASE && (this->_is_dragging || this->_is_resizing))
         {
 
-            setState([&]()
-                     { this->_is_dragging = false;
-                       this->_is_resizing = false; });
+            this->_is_dragging = false;
+            this->_is_resizing = false;
+
+            notify();
             return true;
         }
         return false;

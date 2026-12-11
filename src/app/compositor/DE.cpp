@@ -5,8 +5,10 @@
 
 #include "app/compositor/cursor.hpp"
 #include "gfx/color.hpp"
+#include "gfx/geometry/rect.hpp"
 #include "iol/wingos/space.hpp"
 #include "libcore/logic.hpp"
+#include "libcore/optional.hpp"
 #include "ui/font-manager.hpp"
 #include "ui/widgets/bitmap.hpp"
 #include "ui/widgets/padded.hpp"
@@ -178,15 +180,19 @@ void DesktopEnvironnement::render_dirty()
         record_commands();
     }
 
+    fc::Optional<wgfx::GRect> dirty_rect;
     for (size_t i = 0; i < windows.len(); i++)
     {
         auto &window = windows[i];
         if (window->dirty)
         {
-            swapped_raster(window->rendered_rect);
+            dirty_rect = dirty_rect.has_value() ? dirty_rect.value().merge(window->rendered_rect) : window->rendered_rect;
             window->dirty = false;
         }
     }
+
+    if (dirty_rect.has_value())
+        swapped_raster(dirty_rect.value());
 }
 
 fc::SharedPtr<DesktopWindow> DesktopEnvironnement::create_window(prot::CompositorWindowCreationFlags flags)
@@ -231,7 +237,7 @@ fc::SharedPtr<DesktopWindow> DesktopEnvironnement::create_window(prot::Composito
                            return left->depth - right->depth; },
                        wnd);
 
-    desktop_widgets.setState([]() {});
+    desktop_widgets.notify();
     desktop_widgets.update_dirty(ctx);
     desktop_widgets.update_layout(ctx, wgfx::GRect(0, 0, display_width, display_height));
 

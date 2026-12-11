@@ -116,7 +116,6 @@ struct ContourCommand
 
 struct TextCommand
 {
-
     static constexpr auto KIND = RenderCommandKind::RENDER_KIND_TEXT;
 
     Painter paint;
@@ -156,11 +155,9 @@ struct RenderCommand
 {
 public:
     RenderCommandKind kind{RenderCommandKind::RENDER_KIND_FILL};
-    wgfx::GRect constraint;
 
     union
     {
-
         TextCommand text;
         FillCommand fill;
         ContourCommand contour;
@@ -174,7 +171,7 @@ public:
     RenderCommand() {}
 
     // Copy constructor
-    RenderCommand(const RenderCommand &other) : kind(other.kind)
+    constexpr RenderCommand(const RenderCommand &other) : kind(other.kind)
     {
         switch (kind)
         {
@@ -207,7 +204,7 @@ public:
     }
 
     // Copy assignment operator
-    RenderCommand &operator=(const RenderCommand &other)
+    constexpr RenderCommand &operator=(const RenderCommand &other)
     {
         if (this != &other)
         {
@@ -246,7 +243,7 @@ public:
     }
 
     // Destructor
-    ~RenderCommand()
+    constexpr ~RenderCommand()
     {
         switch (kind)
         {
@@ -268,7 +265,7 @@ public:
     }
 
     template <typename T>
-    static RenderCommand from(const T &r)
+    constexpr static RenderCommand from(const T &r)
     {
         RenderCommand cmd = {};
         cmd.kind = T::KIND;

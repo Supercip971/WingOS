@@ -41,8 +41,6 @@ public:
         return v;
     }
 
-    fc::Str info() const override { return val.view(); }
-
     void render(UiContext const &ctx, wgfx::Canvas &canvas) const override
     {
         (void)ctx;

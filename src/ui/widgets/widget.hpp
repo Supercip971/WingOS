@@ -35,19 +35,23 @@ public:
 class Widget
 {
 
+protected:
     bool _dirty = true;
     bool _layout_dirty = true;
     bool _render_dirty = true;
     wgfx::GRect _old_render_layout = {};
     wgfx::GRect _layout{};
     wgfx::RenderCommands rendering = {};
-    float dirty_dep_width = 0.0f;
+
+    void _pure_transfer(Widget &other)
+    {
+        other._layout = _layout;
+        other._old_render_layout = _old_render_layout;
+        other.rendering = rendering;
+        other.childs = std::move(childs);
+    }
 
 public:
-    float dirty_dependence_around() const { return dirty_dep_width; }
-
-    void dirty_depenced_around(float val) { dirty_dep_width = val; }
-
     auto name() const { return typeid(*this).name(); };
 
     bool distributeEvent(wgfx::UEvent ev)
@@ -73,7 +77,6 @@ public:
     virtual bool acquireEvent(wgfx::UEvent ev)
     {
         (void)ev;
-
         return false;
     }
 
@@ -125,12 +128,6 @@ public:
 
     virtual wgfx::GRect layout(UiContext const &ctx, wgfx::GRect constraint)
     {
-        // fmt::log$("== LAYOUT == ");
-        // dump();
-        // fmt::log$("Constraint: ({}x{} - {}x{})", (long)constraint.start.x, (long)constraint.start.y, (long)constraint.end.x, (long)constraint.end.y);
-
-        (void)ctx;
-
         auto psize = preferred_size(constraint.size());
         auto s = constraint.with_size(psize);
         fc::Optional<wgfx::GRect> layout = {};
@@ -153,26 +150,19 @@ public:
     {
         (void)ctx;
         (void)canvas;
-        //   for (auto &child : childs)
-        //   {
-        //       child->render(ctx, canvas);
-        //   }
     }
 
     wgfx::GRect bounds() const { return _layout; }
 
-    void setState(auto fn)
+    void notify()
     {
-        fn();
         _dirty = true;
     }
-
-    virtual fc::Str info() const { return ""; };
 
     void dump(int depth = 0) const
     {
 
-        fmt::log$("{} - widget[{}]: {} [{}] ({}x{} - {}x{})", fmt::Tabbed(depth), _key, name(), info(),
+        fmt::log$("{} - widget[{}]: {} ({}x{} - {}x{})", fmt::Tabbed(depth), _key, name(),
                   (long)_layout.start.x, (long)_layout.start.y, (long)_layout.end.x, (long)_layout.end.y);
         for (auto child : childs)
         {
@@ -180,7 +170,7 @@ public:
         }
     }
 
-    bool canUpdate(const Widget &rhs) const
+    bool areSame(const Widget &rhs) const
     {
         return typeid(*this) == typeid(rhs) && this->_key == rhs._key;
     }
@@ -192,17 +182,14 @@ public:
         fc::Vec<fc::SharedPtr<Widget>> result = {};
 
         auto v2 = build(v);
+
         if (v2)
-        {
             result.push(v2);
-        }
         return result;
     };
 
     virtual void relayout(UiContext const &ctx, wgfx::GRect constraint)
     {
-        // fmt::log$("relayout: {} - {} {} {} {}", name(), (long)constraint.start.x, (long)constraint.start.y, (long)constraint.end.x, (long)constraint.end.y);
-
         wgfx::GRect preferred_rect = constraint.with_size(preferred_size(constraint.size()));
         auto nlayout = layout(ctx, preferred_rect);
 
@@ -220,20 +207,11 @@ public:
         if (_render_dirty)
         {
             auto m = _old_render_layout.merge(_layout);
-            if (dirty_dep_width != 0)
-            {
-                m.start.x -= dirty_dep_width;
-                m.end.x += dirty_dep_width;
-                m.start.y -= dirty_dep_width;
-                m.end.y += dirty_dep_width;
-            }
             return m;
         }
 
         if (childs.len() == 0)
-        {
             return {};
-        }
 
         fc::Optional<wgfx::GRect> f{fc::novalue};
         for (auto &child : childs)
@@ -241,9 +219,7 @@ public:
             auto rect = child->render_dirty_rect();
 
             if (!rect.has_value())
-            {
                 continue;
-            }
 
             if (f.has_value())
             {
@@ -255,31 +231,19 @@ public:
             }
         }
 
-        if (f.has_value())
-        {
-
-            f->start.x -= dirty_dep_width;
-            f->end.x += dirty_dep_width;
-            f->start.y -= dirty_dep_width;
-            f->end.y += dirty_dep_width;
-        }
         return f;
     }
 
     virtual bool render_dirty(UiContext const &ctx, wgfx::Canvas &canvas)
     {
-
         if (_render_dirty)
         {
-
             auto ncanvas = canvas.record();
             this->render(ctx, ncanvas);
-
             if (ctx.enable_debug_layout)
             {
                 ncanvas.drawRect(this->_layout, wgfx::Painter::stroked(wgfx::RED, 2.f));
             }
-
             rendering = ncanvas.stopRecord();
             canvas.recordApply(rendering, _layout);
 
@@ -310,7 +274,6 @@ public:
             // meaning that we need to rerender the one behind even if it is not dirty
             if (!r.has_value())
             {
-
                 if (child->_old_render_layout.does_intersect(dirty_rect.value()))
                 {
                     canvas.recordApply(child->rendering,
@@ -336,13 +299,11 @@ public:
             rendering = ncanvas.stopRecord();
 
             _old_render_layout = _layout;
-            fmt::log$("rendering: {}", rendering.len());
             canvas.recordApply(rendering, _layout);
             _render_dirty = false;
         }
         else
         {
-
             canvas.recordApply(rendering, _layout);
         }
         for (auto &child : childs)
@@ -360,7 +321,6 @@ public:
     }
 
     virtual bool update_dirty(UiContext const &ctx)
-
     {
         bool d = false;
         for (auto &child : childs)
@@ -383,25 +343,19 @@ public:
 
     virtual bool transferTo(Widget &other)
     {
-
-        (void)other;
-        other._layout = _layout;
-        other._old_render_layout = _old_render_layout;
-        other.rendering = rendering;
-        other.childs = std::move(childs);
+        _pure_transfer(other);
         return false;
     }
 
     virtual void update(UiContext const &ctx, fc::SharedPtr<Widget> t)
     {
-        (void)ctx;
         *this = *t;
         rebuild(ctx);
     }
 
     virtual void mount(UiContext const &ctx)
     {
-        rebuild(ctx);
+        (void)ctx;
     }
 
     virtual void unmount()
@@ -413,39 +367,28 @@ public:
         _dirty = false;
         _layout_dirty = true;
         _render_dirty = true;
-        auto rebuild_widget = (build_childs(ctx)); // rebuild the new widget
+        auto rebuild_widget = build_childs(ctx); // rebuild the new widget
 
-        // fmt::log$("==== REBUILDING ====");
-        // dump();
-        // leaf
-        if (rebuild_widget.len() == 1 && childs.len() == 1)
+        // leaf widget
+        if (rebuild_widget.len() == 0 && childs.len() == 0)
         {
-            if (childs[0]->canUpdate(*rebuild_widget[0]))
-            {
-                fmt::log$("transferTo: {}", childs[0]->name());
-                childs[0]->transferTo(*rebuild_widget[0]);
-
-                childs[0] = rebuild_widget[0];
-                childs[0]->rebuild(ctx);
-            }
-            else
-            {
-                //     childs[0]->transferTo(*rebuild_widget[0]);
-
-                childs[0] = rebuild_widget[0];
-                childs[0]->mount(ctx);
-            }
-
             return;
         }
-        else if (rebuild_widget.len() == 0 && childs.len() == 0)
+
+        if (rebuild_widget.len() == 1 && childs.len() == 1)
         {
+            if (childs[0]->areSame(*rebuild_widget[0]))
+                childs[0]->transferTo(*rebuild_widget[0]);
+            else
+                childs[0]->mount(ctx);
+
+            childs[0] = rebuild_widget[0];
+            childs[0]->rebuild(ctx);
 
             return;
         }
 
         fc::Vec<fc::SharedPtr<Widget>> new_childs = {};
-
         size_t old_idx = 0;
 
         // iterate through every widget:
@@ -453,7 +396,6 @@ public:
         //  - see if we already had it
         //  - if not create it
         // - if it don't have a key, try to conserve ordering in mind.
-        //
         for (size_t i = 0; i < rebuild_widget.len(); i++)
         {
             fc::SharedPtr<Widget> matched_elm = {};
@@ -462,9 +404,8 @@ public:
             {
                 for (size_t j = 0; j < childs.len(); j++)
                 {
-                    if (childs[j]->canUpdate(*rebuild_widget[i]))
+                    if (childs[j]->areSame(*rebuild_widget[i]))
                     {
-
                         matched_elm = childs[j];
                         childs.pop(j);
                         break;
@@ -474,7 +415,7 @@ public:
             else
             {
                 if (old_idx < childs.len() &&
-                    childs[old_idx]->canUpdate(*rebuild_widget[i]))
+                    childs[old_idx]->areSame(*rebuild_widget[i]))
                 {
                     matched_elm = childs[old_idx];
                 }
@@ -483,7 +424,6 @@ public:
 
             if (matched_elm)
             {
-                fmt::log$("transferTo: {} -> {}", matched_elm->name(), rebuild_widget[i]->name());
                 matched_elm->transferTo(*rebuild_widget[i]);
                 matched_elm = rebuild_widget[i];
                 matched_elm->rebuild(ctx);

@@ -2,6 +2,7 @@
 
 #include "gfx/canvas/canvas.hpp"
 #include "gfx/event/event.hpp"
+#include "gfx/geometry/rect.hpp"
 #include "libcore/fmt/log.hpp"
 #include "libcore/result.hpp"
 #include "libcore/shared.hpp"
@@ -82,7 +83,12 @@ struct WingosWindowImpl : public wgfx::PlatformWindow
 
     virtual void end_frame(Canvas *frame) override
     {
-        frame->flush();
+        auto rect = frame->flush();
+
+        if (!rect.has_value())
+        {
+            return;
+        }
 
         switch (backend_kind)
         {
@@ -90,7 +96,23 @@ struct WingosWindowImpl : public wgfx::PlatformWindow
         {
             auto *cnvas = (RasterCanvas *)frame;
 
-            memcpy(back_buffer, cnvas->buffer, cnvas->width * cnvas->height * sizeof(uint32_t));
+            // only copy the dirty rect
+            GRect clipped_rect = rect.value().intersect(cnvas->size);
+
+            for (long y = clipped_rect.start.y; y < clipped_rect.end.y; y++)
+            {
+                memcpy(
+                    (uint8_t *)back_buffer + static_cast<size_t>(y * cnvas->width + clipped_rect.start.x) * sizeof(uint32_t),
+                    (uint8_t *)cnvas->buffer + static_cast<size_t>(y * cnvas->width + clipped_rect.start.x) * sizeof(uint32_t),
+                    (clipped_rect.end.x - clipped_rect.start.x) * sizeof(uint32_t));
+            }
+
+            // add white pixel to the dirty rect for testing
+            //  for (long x = clipped_rect.start.x; x < clipped_rect.end.x; x++)
+            //  {
+            //      ((uint32_t *)back_buffer)[(size_t)(x + clipped_rect.start.y * cnvas->width)] = 0xFFFFFFFF;
+            //  }
+
             g_window->swap_buffers();
 
             // print fps
@@ -100,8 +122,9 @@ struct WingosWindowImpl : public wgfx::PlatformWindow
             newtime = g_clock->get_system_time().unwrap().milliseconds;
             fps = newtime - oldtime;
             oldtime = newtime;
-            (void)fps;
-            //     printf("%f\n", (1000.f * 1000.f) / (float)fps);
+            // can't print float
+
+            printf("%li (%li ms) \n", (long)((1000.f) / (float)fps), fps);
             break;
         }
         default:

@@ -15,7 +15,7 @@ public:
     bool transferTo(Widget &other) override
     {
         static_cast<Statefull<State> &>(other).State::operator=(static_cast<const State &>(*this));
-        other.childs = std::move(childs);
+        _pure_transfer(other);
         return true;
     }
 

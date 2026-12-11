@@ -74,10 +74,16 @@ public:
         return *this;
     }
 
-    // NOLINTBEGIN
-    Vec2 rounded(float factor) const
+    constexpr float squared_length() const
     {
-        return Vec2(roundf(x * factor) / factor, roundf(y * factor) / factor);
+        return x * x + y * y;
+    }
+
+    // NOLINTBEGIN
+    constexpr Vec2 rounded(float factor) const
+    {
+        return Vec2(
+            roundf(x * factor) / factor, roundf(y * factor) / factor);
     }
 
     // NOLINTEND

@@ -118,18 +118,17 @@ public:
             }*/
         if (ev.kind == wgfx::UEvent::Kind::MOUSE_CLICK)
         {
-
-            setState([&]()
-                     { _parms._elevation = 0; });
-
+            _parms._elevation = 0;
+            notify();
             _on_click.call();
             return true;
         }
+
         else if (_parms._elevation != o_elevation)
         {
 
-            setState([&]()
-                     { _parms._elevation = o_elevation; });
+            _parms._elevation = o_elevation;
+            notify();
             return true;
         }
         return false;

@@ -640,7 +640,7 @@ fc::Result<size_t> syscall_handle(SyscallInterface syscall, kernel::Task *caller
     {
         fmt::log_lock();
         auto debug = syscall_debug_decode(syscall);
-        fmt::log("{}", caller->uid());
+        fmt::log("{}:", caller->uid());
         fmt::log("{}", debug.message);
         fmt::log_release();
 

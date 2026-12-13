@@ -90,7 +90,7 @@ void wgfx::RasterCanvas::pathFillFlat(ContourCommand const &shape, Vec2 off) con
         int winding;
     };
 
-    fc::Vec<RasterLine> current = {};
+    static fc::Vec<RasterLine> current = {};
     current.reserve(c->strokes.len());
 
     auto col = shape.paint.color.toRgba8();

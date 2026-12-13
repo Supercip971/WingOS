@@ -72,7 +72,7 @@ struct IpcMessage : public fc::NoCopy
     {
     }
 
-    constexpr IpcMessage(IpcMessage &&other) noexcept
+    constexpr IpcMessage(IpcMessage &&other)
         : arguments(other.arguments), port(other.port), len(other.len), is_null(other.is_null), interrupted(other.interrupted)
     {
         for (size_t i = 0; i < math::alignUp((size_t)other.len, sizeof(uint64_t)) / sizeof(uint64_t); i++)
@@ -81,7 +81,7 @@ struct IpcMessage : public fc::NoCopy
         }
     }
 
-    constexpr IpcMessage &operator=(IpcMessage &&other) noexcept
+    constexpr IpcMessage &operator=(IpcMessage &&other)
     {
         if (this != &other)
         {

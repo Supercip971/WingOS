@@ -123,7 +123,7 @@ template <bool condition, class TrueType, class FalseType>
 using ConditionalType = typename Conditional<condition, TrueType, FalseType>::type;
 
 template <typename T>
-T declval() noexcept
+T declval()
 {
     static_assert(false, "declval not allowed in an evaluated context");
 }

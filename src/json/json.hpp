@@ -30,7 +30,7 @@ struct JsonChilds
 
     JsonChilds() : values(), keys() {};
 
-    JsonChilds(JsonChilds &&other) noexcept
+    JsonChilds(JsonChilds &&other)
         : values(std::move(other.values)), keys(std::move(other.keys))
     {
     }
@@ -39,7 +39,7 @@ struct JsonChilds
 
         = default;
 
-    JsonChilds &operator=(JsonChilds &&other) noexcept
+    JsonChilds &operator=(JsonChilds &&other)
     {
         if (this != &other)
         {
@@ -85,7 +85,7 @@ struct JsonStorage
         = default;
 
     // Move assignment
-    JsonStorage &operator=(JsonStorage &&other) noexcept
+    JsonStorage &operator=(JsonStorage &&other)
     {
         if (this != &other)
         {
@@ -121,7 +121,7 @@ struct JsonValue
     JsonStorage storage = {};
     JsonValue() : type(JsonType::Null), storage() {};
 
-    JsonValue(JsonValue &&other) noexcept
+    JsonValue(JsonValue &&other)
         : type(other.type), storage(std::move(other.storage))
     {
         other.type = JsonType::Null;

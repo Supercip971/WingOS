@@ -37,7 +37,7 @@ public:
         return result;
     }
 
-    Image(Image &&other) noexcept
+    Image(Image &&other)
     {
         _data = other._data;
         _width = other._width;
@@ -45,7 +45,7 @@ public:
         other._data = nullptr;
     }
 
-    Image &operator=(Image &&other) noexcept
+    Image &operator=(Image &&other)
     {
         if (this != &other)
         {

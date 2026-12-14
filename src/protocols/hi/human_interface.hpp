@@ -29,6 +29,13 @@ enum HIMessageType : uint32_t
     HI_ENABLE_SIGNALING = 1,
 };
 
+enum HIEventMouseButton : uint8_t
+{
+    HI_MOUSE_BUTTON_LEFT = 1 << 0,
+    HI_MOUSE_BUTTON_RIGHT = 1 << 1,
+    HI_MOUSE_BUTTON_MIDDLE = 1 << 2,
+};
+
 struct HIEvent
 {
     EventType type;

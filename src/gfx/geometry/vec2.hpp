@@ -1,6 +1,6 @@
 #pragma once
 
-#include <math.h>
+#include <libc/math.h>
 
 #include "libcore/logic.hpp"
 
@@ -9,12 +9,12 @@ namespace wgfx
 class Vec2
 {
 public:
-    float x;
-    float y;
+    float x = 0.0f;
+    float y = 0.0f;
+
+    constexpr Vec2() = default;
 
     constexpr Vec2(float _x, float _y) : x(_x), y(_y) {}
-
-    constexpr Vec2() : x(0), y(0) {}
 
     constexpr Vec2 operator+(const Vec2 &other) const
     {

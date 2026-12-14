@@ -20,12 +20,13 @@ class CustomWidget : public fc::Widget
 {
 
 public:
+    CustomWidget() : fc::Widget() {}
+
     fc::SharedPtr<fc::Widget> build(const fc::UiContext &ctx) override
     {
         (void)ctx;
 
         return $<fc::_Root>(wgfx::BLUE,
-
                             $<fc::ImageWidget>(
                                 fc::TextureRepo::the().find("liquid-blue")));
     }
@@ -41,17 +42,14 @@ int main(int argc, char **argv)
     wgfx::initialize_platform();
 
     auto window = wgfx::PlatformWindow::create_native(
-                      wgfx::WindowCreationFlags().wallpaper(true).resizable(false))
+                      wgfx::WindowCreationFlags()
+                          .wallpaper(true)
+                          .resizable(false))
                       .take();
 
     window->attach();
 
     fc::TextureRepo::the().load(fc::WStr::copy("liquid-blue"), "/meta/assets/pawel-czerwinski-blue-liquid-halfres.png");
-    fc::TextureRepo::the().load(fc::WStr::copy("logo-dark-low"), "/meta/assets/logo-dark-low.png");
-
-    fc::FontsRepo::the().load(fc::WStr::copy("oswald@96"), "/meta/assets/oswald.ttf", 96 * window->dpi());
-
-    fc::FontsRepo::the().load(fc::WStr::copy("oswald@32"), "/meta/assets/oswald.ttf", 32 * window->dpi());
 
     auto vwidgt = fc::SharedPtr<CustomWidget>::make().static_pointer_cast<fc::Widget>();
 
@@ -60,7 +58,6 @@ int main(int argc, char **argv)
 
     ctx.dpi = window->dpi();
     vwidgt->mount(ctx);
-
     vwidgt->relayout(ctx, wgfx::GRect(0, 0, window->width(), window->height()));
     vwidgt->update_dirty(ctx);
     vwidgt->update_layout(ctx, wgfx::GRect(0, 0, window->width(), window->height()));
@@ -84,5 +81,8 @@ int main(int argc, char **argv)
         vwidgt->update_layout(ctx, wgfx::GRect(0, 0, window->width(), window->height()));
         vwidgt->render_dirty(ctx, *frame);
         window->end_frame(frame);
+        while (true)
+        {
+        };
     }
 }

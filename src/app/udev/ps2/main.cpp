@@ -67,7 +67,10 @@ int main(int, char **)
                 event.type = prot::HI_EVENT_TYPE_MOUSE;
                 event.mouse.dx = mouse_ev.offx;
                 event.mouse.dy = mouse_ev.offy;
-                event.mouse.buttons = (mouse_ev.left ? 1 : 0) | (mouse_ev.right ? 2 : 0) | (mouse_ev.middle ? 4 : 0);
+                event.mouse.buttons =
+                    (mouse_ev.left ? prot::HI_MOUSE_BUTTON_LEFT : 0) |
+                    (mouse_ev.right ? prot::HI_MOUSE_BUTTON_RIGHT : 0) |
+                    (mouse_ev.middle ? prot::HI_MOUSE_BUTTON_MIDDLE : 0);
 
                 for (auto &conn : server->connected_clients())
                 {

@@ -2,9 +2,11 @@
 #include <string.h>
 
 #include "libcore/fmt/fmt_str.hpp"
+#include "protocols/hi/human_interface.hpp"
 
 #include "app/compositor/cursor.hpp"
 #include "gfx/color.hpp"
+#include "gfx/event/event.hpp"
 #include "gfx/geometry/rect.hpp"
 #include "iol/wingos/space.hpp"
 #include "libcore/logic.hpp"
@@ -162,10 +164,35 @@ void DesktopEnvironnement::handle_input_event(prot::HIEvent &ev)
         wgfx::GRect mouse_rect_prev = mouse_rect;
         mouse_rect.start.x += ev.mouse.dx;
         mouse_rect.start.y -= ev.mouse.dy;
+
         mouse_rect.start.x = fc::clamp(mouse_rect.start.x, 0l, (long)display_width - ICONS8_CURSOR_32_WIDTH - 1);
         mouse_rect.start.y = fc::clamp(mouse_rect.start.y, 0l, (long)display_height - ICONS8_CURSOR_32_HEIGHT - 1);
         mouse_rect.end.x = mouse_rect.start.x + ICONS8_CURSOR_32_WIDTH;
         mouse_rect.end.y = mouse_rect.start.y + ICONS8_CURSOR_32_HEIGHT;
+        wgfx::UEvent evU = {};
+        evU.at = mouse_rect.start;
+
+        evU.mouse.absx = mouse_rect.start.x;
+        evU.mouse.absy = mouse_rect.start.y;
+        evU.mouse.offx = (mouse_rect.start - mouse_rect_prev.start).x;
+        evU.mouse.offy = (mouse_rect.start - mouse_rect_prev.start).y;
+        evU.mouse.left = ev.mouse.buttons & prot::HI_MOUSE_BUTTON_LEFT;
+        evU.mouse.right = ev.mouse.buttons & prot::HI_MOUSE_BUTTON_RIGHT;
+        evU.mouse.middle = ev.mouse.buttons & prot::HI_MOUSE_BUTTON_MIDDLE;
+        if (ev.mouse.buttons != 0)
+        {
+            evU.kind = wgfx::UEvent::Kind::MOUSE_CLICK;
+        }
+        else
+        {
+            evU.kind = wgfx::UEvent::Kind::MOUSE_RELEASE;
+        }
+        if (ev.mouse.dx != 0 || ev.mouse.dy != 0)
+        {
+            evU.kind = wgfx::UEvent::Kind::MOUSE_MOVE;
+        }
+
+        this->desktop_widgets.distributeEvent(evU);
         wgfx::GRect refreshed_rect = mouse_rect.merge(mouse_rect_prev);
         record_commands();
         swapped_raster(refreshed_rect);

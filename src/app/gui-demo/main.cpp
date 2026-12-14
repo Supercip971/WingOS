@@ -52,8 +52,7 @@ public:
                         wgfx::CompositeColor::fromOklch(0.6554, 0.114, 156.2)),
 
                 fc::AutoCallback$([](CustomWidget2 *w2)
-                                  { w2->setState([&]()
-                                                 { w2->counter++; }); }),
+                                  { w2->counter++; w2->notify(); }),
                 $<fc::LPadded>(fc::Padded().horizontal(16 * ctx.dpi).down(10.f), $<fc::TextWidget>("hello world!",
                                                                                                    fc::FontsRepo::the().find("oswald@96")))));
     }
@@ -61,18 +60,20 @@ public:
 
 ;
 
-class WingosWidget : public fc::Widget
+class WingosWidget : public fc::Statefull<MyState>
 {
 
 public:
     fc::SharedPtr<fc::Widget> build(const fc::UiContext &ctx) override
     {
-        auto res = fmt::format_str("Wingos - An open source microkernel based operating system");
-
+        auto res = fmt::format_str("Wingos - An open source microkernel based operating system {}", counter);
+        counter++;
+        notify();
         return $<fc::VFlex>(
             $<fc::LPadded>(fc::Padded().horizontal(16 * ctx.dpi).vertical(16.f * ctx.dpi),
                            $<fc::TextWidget>(res.take(),
                                              fc::FontsRepo::the().find("oswald@32"))),
+            $<CustomWidget2>(),
             $<fc::LPadded>(fc::Padded().horizontal(16 * ctx.dpi).vertical(16.f * ctx.dpi),
 
                            $<fc::ImageWidget>(

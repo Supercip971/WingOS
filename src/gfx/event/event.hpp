@@ -5,7 +5,6 @@
 
 namespace wgfx
 {
-
 class UEvent
 {
 

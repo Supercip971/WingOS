@@ -186,8 +186,9 @@ public:
     {
         auto original_size = size;
         DrawContext ctx = {};
-        scissor_stack.push(size);
+
         size = rect.intersect(size);
+        scissor_stack.push(size);
         for (auto &cmd : commands)
         {
             if (cmd.kind == RenderCommandKind::RENDER_KIND_SCISSOR)

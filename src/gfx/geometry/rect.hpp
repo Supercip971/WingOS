@@ -123,6 +123,11 @@ struct GRect
         return GRect(sx, sy, sx + width, sy + height);
     }
 
+    constexpr GRect offseted(Vec2 offset) const
+    {
+        return GRect(start + offset, end + offset);
+    }
+
     bool operator==(const GRect &other) const
     {
         return start == other.start && end == other.end;

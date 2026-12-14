@@ -9,16 +9,17 @@ void wgfx::RasterCanvas::_rasterAligned(wgfx::RasterCommand const &cmd)
 {
 
     wgfx::GRect clipped_dest = cmd.destination.intersect(size);
+
     wgfx::GRect clipped_src = cmd.source;
 
     for (long y = clipped_dest.start.y; y < clipped_dest.end.y; y++)
     {
-        long v = (y - clipped_dest.start.y);
+        long v = (y - cmd.destination.start.y);
         long src_y = clipped_src.start.y + v;
 
         for (long x = clipped_dest.start.x; x < clipped_dest.end.x; x++)
         {
-            long u = (x - clipped_dest.start.x);
+            long u = (x - cmd.destination.start.x);
             long src_x = clipped_src.start.x + u;
 
             // in the future, sample it

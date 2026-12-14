@@ -31,9 +31,7 @@ struct DrageableContainerParams
 
     constexpr DrageableContainerParams(
         float initial_width,
-        float initial_height
-
-    )
+        float initial_height)
     {
         _width = initial_width;
         _height = initial_height;
@@ -80,10 +78,7 @@ struct DrageableState
     DrageableContainerParams _parms = {};
     bool _is_dragging = false;
     bool _is_resizing = false;
-    float off_x = 100;
-    float off_y = 100;
-    float width = 1920 / 2;
-    float height = 1080 / 2;
+    wgfx::GRect rect = wgfx::GRect(100, 100, 1920 / 2, 1080 / 2);
     float old_mouse_x = 0;
     float old_mouse_y = 0;
 };
@@ -101,10 +96,11 @@ public:
     _DrageableContainer(DrageableContainerParams parms)
     {
         _parms = parms;
-        this->width = parms._width;
-        off_x = 100;
-        off_y = 100;
-        this->height = parms._height;
+
+        this->rect.start.x = 100;
+        this->rect.start.y = 100;
+        this->rect.end.x = parms._width + rect.start.x;
+        this->rect.end.y = parms._height + rect.start.y;
         child = {};
     }
 
@@ -112,10 +108,10 @@ public:
     _DrageableContainer(DrageableContainerParams parms, T args)
     {
         _parms = parms;
-        this->width = parms._width;
-        off_x = 100;
-        off_y = 100;
-        this->height = parms._height;
+        this->rect.start.x = 100;
+        this->rect.start.y = 100;
+        this->rect.end.x = parms._width + rect.start.x;
+        this->rect.end.y = parms._height + rect.start.y;
         child = (args);
     }
 
@@ -126,10 +122,7 @@ public:
 
     virtual wgfx::Vec2 preferred_size(wgfx::Vec2) const override
     {
-        wgfx::Vec2 c = {
-            this->width,
-            this->height,
-        };
+        wgfx::Vec2 c = this->rect.size();
 
         if (!child)
         {
@@ -142,23 +135,20 @@ public:
     wgfx::GRect layout(UiContext const &ctx, wgfx::GRect constraint) override
     {
         wgfx::GRect child_constraint = constraint.with_size(preferred_size(constraint.size()));
-        child_constraint.start += wgfx::Vec2(off_x, off_y);
-        child_constraint.end += wgfx::Vec2(off_x, off_y);
+        child_constraint = child_constraint.offseted(this->rect.start);
+
         if (this->child)
-        {
             this->child->relayout(ctx, child_constraint);
-        }
 
         return child_constraint;
     }
 
     bool acquireEvent(wgfx::UEvent ev) override
     {
-
         if (ev.kind == wgfx::UEvent::Kind::MOUSE_MOVE && this->_is_dragging)
         {
-            off_x += ev.mouse.absx - old_mouse_x;
-            off_y += ev.mouse.absy - old_mouse_y;
+            this->rect = this->rect.offseted(wgfx::Vec2(ev.mouse.absx - old_mouse_x, ev.mouse.absy - old_mouse_y));
+
             old_mouse_x = ev.mouse.absx;
             old_mouse_y = ev.mouse.absy;
             notify();
@@ -166,8 +156,8 @@ public:
         }
         else if (ev.kind == wgfx::UEvent::Kind::MOUSE_MOVE && this->_is_resizing)
         {
-            width += ev.mouse.absx - old_mouse_x;
-            height += ev.mouse.absy - old_mouse_y;
+            this->rect = this->rect.offseted(wgfx::Vec2(ev.mouse.absx - old_mouse_x, ev.mouse.absy - old_mouse_y));
+
             old_mouse_x = ev.mouse.absx;
             old_mouse_y = ev.mouse.absy;
             notify();
@@ -215,7 +205,7 @@ public:
         canvas.drawRect(this->bounds(), paint, this->_parms._radius);
 
         paint.type = wgfx::PaintType::PAINT_MODE_STROKE;
-        paint.stroke.width = 2.f * 2.f;
+        paint.stroke.width = 2.f;
         paint.color = this->_parms._border;
 
         canvas.drawRect(b, paint, this->_parms._radius);
